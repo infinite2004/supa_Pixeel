@@ -151,7 +151,7 @@ export const KeychainHardwareModel: React.FC<KeychainHardwareModelProps> = ({
             <svg
               aria-hidden="true"
               viewBox="0 0 200 100"
-              className="pointer-events-none absolute inset-0 w-full h-full opacity-35 rounded-inherit"
+              className={`pointer-events-none absolute inset-0 w-full h-full opacity-35 overflow-hidden ${silhouette.radiusClass}`}
             >
               <path
                 d="M12 18 H46 L58 30 M188 18 H150 L138 30 M16 84 H62 M140 84 H184"

@@ -25,9 +25,8 @@ export function imageToOledBuffer(
     return new Uint8Array(OLED_WIDTH * OLED_HEIGHT);
   }
 
-  // Clear to pure black so transparent regions default to OLED off
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, OLED_WIDTH, OLED_HEIGHT);
+  // Start transparent first so we can distinguish transparent backdrop from dark ink strokes
+  ctx.clearRect(0, 0, OLED_WIDTH, OLED_HEIGHT);
 
   const srcW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
   const srcH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
@@ -63,6 +62,25 @@ export function imageToOledBuffer(
   const imgData = ctx.getImageData(0, 0, OLED_WIDTH, OLED_HEIGHT);
   const data = imgData.data;
 
+  // Detect predominantly black-ink artwork with transparent backdrop so vector icons don't vanish
+  let transparentCount = 0;
+  let darkOpaqueCount = 0;
+  let brightOpaqueCount = 0;
+  for (let i = 0; i < OLED_WIDTH * OLED_HEIGHT; i++) {
+    const idx = i * 4;
+    const a = data[idx + 3];
+    if (a < 24) {
+      transparentCount++;
+    } else {
+      const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+      if (lum < 85) darkOpaqueCount++;
+      else if (lum > 140) brightOpaqueCount++;
+    }
+  }
+  const invertDarkTransparentInk =
+    transparentCount > OLED_WIDTH * OLED_HEIGHT * 0.12 &&
+    darkOpaqueCount > brightOpaqueCount * 3;
+
   // Build grayscale luminance buffer (0..255) with contrast adjustment
   const gray = new Float32Array(OLED_WIDTH * OLED_HEIGHT);
   for (let i = 0; i < OLED_WIDTH * OLED_HEIGHT; i++) {
@@ -71,7 +89,8 @@ export function imageToOledBuffer(
     const g = data[idx + 1];
     const b = data[idx + 2];
     const a = data[idx + 3] / 255;
-    const rawLum = (0.299 * r + 0.587 * g + 0.114 * b) * a;
+    const baseLum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const rawLum = (invertDarkTransparentInk ? 255 - baseLum : baseLum) * a;
     const contrasted = (rawLum - 128) * contrastFactor + 128;
     gray[i] = Math.max(0, Math.min(255, contrasted));
   }

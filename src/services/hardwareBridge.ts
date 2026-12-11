@@ -111,16 +111,20 @@ void readSerialFrame() {
   if (Serial.peek() != 0x55) return;
   Serial.read(); // Consume 0x55
 
-  uint8_t mode = Serial.read();
-  if (mode != 1 && mode != 2) mode = 1;
+  int modeRaw = Serial.read();
+  if (modeRaw < 0) return;
+  uint8_t mode = (modeRaw == 2) ? 2 : 1;
+
   uint8_t tmp[1024];
+  size_t got = Serial.readBytes(tmp, 1024);
+  int checksumRaw = Serial.read();
+  if (got != 1024 || checksumRaw < 0) return;
+
   uint8_t xorCalc = mode;
   for (int i = 0; i < 1024; i++) {
-    tmp[i] = Serial.read();
     xorCalc ^= tmp[i];
   }
-  uint8_t checksum = Serial.read();
-  if (xorCalc == checksum) {
+  if (xorCalc == (uint8_t)checksumRaw) {
     memcpy(frameBuf, tmp, 1024);
     animMode = mode;
   }
@@ -206,7 +210,8 @@ export interface BleDeviceConnection {
 }
 
 export async function connectBleKeychain(
-  onHardwareEvent?: (event: 'SW1' | 'TOUCH') => void
+  onHardwareEvent?: (event: 'SW1' | 'TOUCH') => void,
+  onDisconnect?: () => void
 ): Promise<BleDeviceConnection> {
   const nav = navigator as Navigator & {
     bluetooth?: {
@@ -216,6 +221,7 @@ export async function connectBleKeychain(
         optionalServices?: string[];
       }) => Promise<{
         name?: string;
+        addEventListener?: (event: string, cb: () => void) => void;
         gatt?: {
           connect: () => Promise<{
             disconnect: () => void;
@@ -249,6 +255,9 @@ export async function connectBleKeychain(
   }
 
   const server = await device.gatt.connect();
+  if (onDisconnect && typeof device.addEventListener === 'function') {
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+  }
   const service = await server.getPrimaryService(NUS_SERVICE_UUID);
   const rxChar = await service.getCharacteristic(NUS_RX_CHAR_UUID);
 

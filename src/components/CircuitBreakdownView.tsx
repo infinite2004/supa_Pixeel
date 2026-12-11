@@ -17,6 +17,7 @@ import {
   sanitizeEnclosureDesign,
   SILHOUETTE_META,
 } from '../utils/enclosurePresets';
+import { estimateOledPowerStats } from '../utils/pixelTextStamp';
 import { OledMatrixCanvas } from './OledMatrixCanvas';
 
 interface CircuitBreakdownViewProps {
@@ -152,6 +153,7 @@ export const CircuitBreakdownView: React.FC<CircuitBreakdownViewProps> = ({
   const silhouetteMeta = SILHOUETTE_META[enclosure.silhouette];
   const buttonMeta = BUTTON_ACCENT_META[enclosure.buttonAccent];
   const activeSpec = PART_SPECS[selectedPart];
+  const powerStats = estimateOledPowerStats(buffer);
 
   const triggerSignal = () => {
     if (signalTimerRef.current !== null) window.clearTimeout(signalTimerRef.current);
@@ -613,7 +615,9 @@ export const CircuitBreakdownView: React.FC<CircuitBreakdownViewProps> = ({
                     <BatteryCharging className="w-3.5 h-3.5 text-emerald-400" />
                     4. 120 mAh LiPo + {finishMeta.name} Lower Case
                   </span>
-                  <span className="font-mono text-[10px] text-zinc-400">~18h</span>
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    ~{powerStats.estimatedHours}h · {powerStats.estimatedMa}mA
+                  </span>
                 </div>
               </button>
             </div>

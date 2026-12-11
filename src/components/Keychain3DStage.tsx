@@ -298,9 +298,14 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       }
     };
 
+    const handlePointerLeave = () => {
+      setHoverAction((prev) => (prev === null ? prev : null));
+    };
+
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
+    renderer.domElement.addEventListener('pointerleave', handlePointerLeave);
 
     // Continuous Animation Loop (with software-GL afterDraw GPU fence throttle)
     const scratchFrame = new Uint8Array(OLED_WIDTH * OLED_HEIGHT);
@@ -439,6 +444,7 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('pointerleave', handlePointerLeave);
       controls.dispose();
 
       disposeObject3D(assembly.root);

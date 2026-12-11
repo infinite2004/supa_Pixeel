@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bluetooth, Check, Copy, Cpu, Radio, Usb, X } from 'lucide-react';
 import {
   BleDeviceConnection,
@@ -37,6 +37,17 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [codeTab, setCodeTab] = useState<'header' | 'sketch'>('header');
+  const serialPortRef = useRef<SerialPortLike | null>(null);
+  const bleConnRef = useRef<BleDeviceConnection | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    serialPortRef.current = serialPort;
+  }, [serialPort]);
+
+  useEffect(() => {
+    bleConnRef.current = bleConn;
+  }, [bleConn]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -49,10 +60,11 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
 
   useEffect(() => {
     return () => {
-      serialPort?.close().catch(() => {});
-      bleConn?.disconnect();
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      serialPortRef.current?.close().catch(() => {});
+      bleConnRef.current?.disconnect();
     };
-  }, [serialPort, bleConn]);
+  }, []);
 
   const arduinoCode = useMemo(
     () =>
@@ -81,12 +93,18 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
     setError(null);
     setStatusMessage(null);
     try {
-      const conn = await connectBleKeychain((ev) => {
-        if (ev === 'SW1') {
-          onRemoteButtonPress();
-          setStatusMessage('Received physical SW1 button event from BLE keychain.');
+      const conn = await connectBleKeychain(
+        (ev) => {
+          if (ev === 'SW1') {
+            onRemoteButtonPress();
+            setStatusMessage('Received physical SW1 button event from BLE keychain.');
+          }
+        },
+        () => {
+          setBleConn(null);
+          setStatusMessage('BLE keychain connection closed.');
         }
-      });
+      );
       setBleConn(conn);
       const sent = await conn.sendFrame(buffer, animation);
       setStatusMessage(`BLE connected to ${conn.deviceName} · Synced ${sent} bytes.`);
@@ -152,7 +170,8 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
       }
     }
     setCopiedCode(true);
-    window.setTimeout(() => setCopiedCode(false), 2000);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedCode(false), 2000);
   };
 
   return (

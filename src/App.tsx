@@ -233,6 +233,13 @@ export default function App() {
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [localDataVersion, setLocalDataVersion] = useState(0);
   const [previewBurstUntil, setPreviewBurstUntil] = useState(0);
+  const linkCopiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (linkCopiedTimerRef.current !== null) window.clearTimeout(linkCopiedTimerRef.current);
+    };
+  }, []);
 
   const [localCharms, setLocalCharms] = useState<SavedCharm[]>(() => {
     try {
@@ -524,7 +531,7 @@ export default function App() {
     const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
     let shareUrl = `${window.location.origin}${window.location.pathname}#charm=${payload}`;
 
-    window.history.replaceState(null, '', `#charm=${payload}`);
+    window.history.replaceState(null, '', `${window.location.pathname}#charm=${payload}`);
 
     if (cloudUser && supabase) {
       setCloudSaving(true);
@@ -578,7 +585,7 @@ export default function App() {
   const handleCopyShareLink = async () => {
     const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
     const url = `${window.location.origin}${window.location.pathname}#charm=${payload}`;
-    window.history.replaceState(null, '', `#charm=${payload}`);
+    window.history.replaceState(null, '', `${window.location.pathname}#charm=${payload}`);
 
     try {
       await navigator.clipboard.writeText(url);
@@ -595,7 +602,8 @@ export default function App() {
       }
     }
     setLinkCopied(true);
-    window.setTimeout(() => setLinkCopied(false), 2000);
+    if (linkCopiedTimerRef.current !== null) window.clearTimeout(linkCopiedTimerRef.current);
+    linkCopiedTimerRef.current = window.setTimeout(() => setLinkCopied(false), 2000);
   };
 
   const handleLoadSaved = (saved: SavedCharm) => {
@@ -624,7 +632,7 @@ export default function App() {
     if (saved.slug && saved.isPublic) {
       window.history.replaceState(null, '', `${window.location.pathname}?c=${saved.slug}`);
     } else {
-      window.history.replaceState(null, '', `#charm=${saved.hashData}`);
+      window.history.replaceState(null, '', `${window.location.pathname}#charm=${saved.hashData}`);
     }
   };
 

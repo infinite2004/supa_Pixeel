@@ -44,6 +44,7 @@ export const OledMatrixCanvas: React.FC<OledMatrixCanvasProps> = ({
 
     const scratchFrame = new Uint8Array(OLED_WIDTH * OLED_HEIGHT);
     let rafId = 0;
+    let expiryTimerId = 0;
     const startTime = performance.now();
 
     const renderFrame = (now: number) => {
@@ -64,12 +65,22 @@ export const OledMatrixCanvas: React.FC<OledMatrixCanvasProps> = ({
 
       if (!pausedOrReduced) {
         rafId = requestAnimationFrame(renderFrame);
+      } else {
+        const nextExpiry = Math.max(osdUntilRef.current, pulseBurstRef.current);
+        if (nextExpiry > now) {
+          expiryTimerId = window.setTimeout(() => {
+            rafId = requestAnimationFrame(renderFrame);
+          }, Math.ceil(nextExpiry - now) + 16);
+        }
       }
     };
 
     rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
-  }, [buffer, animation, isPaused]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(expiryTimerId);
+    };
+  }, [buffer, animation, isPaused, osdUntil, pulseBurstUntil]);
 
   return (
     <canvas

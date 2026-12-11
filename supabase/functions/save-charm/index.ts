@@ -146,6 +146,11 @@ Deno.serve(async (req) => {
       );
     }
 
+    const contentLength = Number(req.headers.get('content-length') ?? '0');
+    if (Number.isFinite(contentLength) && contentLength > 3_500_000) {
+      return Response.json({ error: 'Payload too large' }, { status: 413, headers: corsHeaders });
+    }
+
     const body = await req.json();
     const label = String(body.label ?? '').trim().slice(0, 28);
     const animation = body.animation === 'bounce' ? 'bounce' : 'drift';
@@ -164,12 +169,17 @@ Deno.serve(async (req) => {
     const previewBase64 = String(body.preview_base64 ?? '');
     const enclosureSpec = sanitizeEnclosure(body.enclosure_spec);
 
-    if (!label || bitmapRle.length < 4 || bitmapRle.length > 2048 || previewBase64.length > 3_000_000) {
+    if (
+      !label ||
+      !/^[A-Za-z0-9._~%-]{4,2048}$/.test(bitmapRle) ||
+      !previewBase64.startsWith('data:image/png;base64,') ||
+      previewBase64.length > 3_000_000
+    ) {
       return Response.json({ error: 'Invalid charm payload' }, { status: 400, headers: corsHeaders });
     }
 
     // Decode & validate PNG magic bytes + 2MB max size
-    const rawB64 = previewBase64.replace(/^data:image\/png;base64,/, '');
+    const rawB64 = previewBase64.slice('data:image/png;base64,'.length);
     const binaryStr = atob(rawB64);
     if (binaryStr.length > 2 * 1024 * 1024) {
       return Response.json({ error: 'Oversized PNG payload' }, { status: 413, headers: corsHeaders });

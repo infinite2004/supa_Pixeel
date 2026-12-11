@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AnimationMode, EnclosureDesign, StageMode } from '../types/charm';
 import { DEFAULT_ENCLOSURE_DESIGN } from '../utils/enclosurePresets';
+import { estimateOledPowerStats } from '../utils/pixelTextStamp';
 import { playSwitchClick, playWakeChirp } from '../utils/tactileAudio';
 import { CircuitBreakdownView } from './CircuitBreakdownView';
 import { Keychain3DStage } from './Keychain3DStage';
@@ -600,7 +601,11 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
 
                 <div className="mt-2.5 flex items-center justify-between text-[9px] font-mono text-[#d4af37]/80 px-0.5">
                   <span>SUPA-PIXEL REV 1.2 · I²C 0x3C</span>
-                  <span>{tracePulseActive ? 'TX 400kHz' : '18.4 mA ACTIVE'}</span>
+                  <span>
+                    {tracePulseActive
+                      ? 'TX 400kHz'
+                      : `${estimateOledPowerStats(buffer).estimatedMa} mA ACTIVE`}
+                  </span>
                 </div>
               </div>
             ) : (

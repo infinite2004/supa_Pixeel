@@ -32,8 +32,11 @@ Deno.serve(async (req) => {
     return Response.redirect(appOrigin, 302);
   }
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  if (!supabaseUrl || !serviceRoleKey) {
+    return Response.redirect(appOrigin, 302);
+  }
   const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
   const { data: charm } = await adminClient
@@ -89,6 +92,7 @@ Deno.serve(async (req) => {
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'public, max-age=300',
     },
   });
