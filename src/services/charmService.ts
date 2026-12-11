@@ -1,10 +1,26 @@
 import { supabase } from '../lib/supabase';
-import { AnimationMode, ConversionMode, EnclosureDesign, SavedCharm } from '../types/charm';
+import {
+  AnimationMode,
+  ConversionMode,
+  EnclosureDesign,
+  SavedCharm,
+  UseCaseId,
+} from '../types/charm';
 import { DEFAULT_ENCLOSURE_DESIGN, sanitizeEnclosureDesign } from '../utils/enclosurePresets';
-import { decodeCharmPayload, encodeCharmPayload, renderShareablePng } from '../utils/oledProcessor';
+import {
+  dataUrlToPngBlob,
+  decodeCharmPayload,
+  encodeCharmPayload,
+  renderShareablePng,
+} from '../utils/oledProcessor';
 
 const BUCKET_NAME = 'charm-previews';
 const SLUG_REGEX = /^[a-f0-9]{10}$/;
+const VALID_USE_CASES: UseCaseId[] = ['bag-charm', 'desk-pet', 'smart-badge', 'dev-kit'];
+
+function sanitizeUseCase(raw?: string | null): UseCaseId {
+  return raw && VALID_USE_CASES.includes(raw as UseCaseId) ? (raw as UseCaseId) : 'bag-charm';
+}
 
 interface CloudCharmRow {
   id: string;
@@ -16,6 +32,7 @@ interface CloudCharmRow {
   inverted: boolean;
   bitmap_rle: string;
   enclosure_spec?: Partial<EnclosureDesign> | null;
+  use_case?: string | null;
   preview_image_path: string | null;
   is_public: boolean;
   remix_count?: number;
@@ -30,6 +47,7 @@ export async function saveCharmToSupabase(params: {
   threshold: number;
   inverted: boolean;
   enclosure?: EnclosureDesign;
+  useCase?: UseCaseId;
   isPublic?: boolean;
 }): Promise<SavedCharm> {
   if (!supabase) {
@@ -42,11 +60,13 @@ export async function saveCharmToSupabase(params: {
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error('Sign in to save charms to your cloud library.');
+    throw new Error('Sign in to save charms to your cloud vault.');
   }
 
-  const sanitizedLabel = params.label.trim().slice(0, 28) || 'Pixel Charm';
+  const sanitizedLabel = params.label.trim().slice(0, 28) || 'Supa Pixel';
   const cleanEnclosure = sanitizeEnclosureDesign(params.enclosure ?? DEFAULT_ENCLOSURE_DESIGN);
+  const cleanUseCase = sanitizeUseCase(params.useCase);
+  const isPublic = params.isPublic === true; // Private by default unless explicitly published
   const bitmapRle = encodeCharmPayload(
     params.buffer,
     params.animation,
@@ -78,8 +98,9 @@ export async function saveCharmToSupabase(params: {
         inverted: params.inverted,
         bitmap_rle: bitmapRle,
         enclosure_spec: cleanEnclosure,
+        use_case: cleanUseCase,
         preview_base64: dataUrl,
-        is_public: Boolean(params.isPublic),
+        is_public: isPublic,
       },
     });
 
@@ -98,6 +119,7 @@ export async function saveCharmToSupabase(params: {
         label: row.label,
         animation: row.animation,
         enclosure: cleanEnclosure,
+        useCase: sanitizeUseCase(row.use_case),
         createdAt: new Date(row.created_at).getTime(),
         hashData: row.bitmap_rle,
         previewDataUrl: signedPreview,
@@ -107,16 +129,19 @@ export async function saveCharmToSupabase(params: {
         source: 'cloud',
       };
     }
-  } catch {
+
+    const status = (edgeErr as { context?: { status?: number } } | null)?.context?.status;
+    if (status === 429) {
+      throw new Error('Save rate limit reached. Wait a minute before saving again.');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('rate limit')) {
+      throw err;
+    }
     // Edge Function not deployed yet — fall back seamlessly to direct RLS Storage + PostgREST
   }
 
-  const res = await fetch(dataUrl);
-  const pngBlob = await res.blob();
-
-  if (pngBlob.type !== 'image/png' || pngBlob.size > 2 * 1024 * 1024) {
-    throw new Error('Preview PNG failed validation.');
-  }
+  const pngBlob = dataUrlToPngBlob(dataUrl);
 
   const charmId = crypto.randomUUID();
   const storagePath = `${user.id}/${charmId}.png`;
@@ -132,7 +157,7 @@ export async function saveCharmToSupabase(params: {
     throw new Error('Could not upload PNG preview to cloud storage.');
   }
 
-  const { data, error: dbError } = await supabase
+  let { data, error: dbError } = await supabase
     .from('charms')
     .insert({
       id: charmId,
@@ -142,17 +167,40 @@ export async function saveCharmToSupabase(params: {
       threshold: Math.max(32, Math.min(224, Math.round(params.threshold))),
       inverted: params.inverted,
       bitmap_rle: bitmapRle,
+      enclosure_spec: cleanEnclosure,
+      use_case: cleanUseCase,
       preview_image_path: storagePath,
-      is_public: Boolean(params.isPublic),
+      is_public: isPublic,
     })
     .select()
     .single<CloudCharmRow>();
+
+  // Graceful fallback if migration 005/004 columns aren't applied yet
+  if (dbError) {
+    const retry = await supabase
+      .from('charms')
+      .insert({
+        id: charmId,
+        label: sanitizedLabel,
+        animation: params.animation,
+        conversion_mode: params.conversionMode,
+        threshold: Math.max(32, Math.min(224, Math.round(params.threshold))),
+        inverted: params.inverted,
+        bitmap_rle: bitmapRle,
+        preview_image_path: storagePath,
+        is_public: isPublic,
+      })
+      .select()
+      .single<CloudCharmRow>();
+    data = retry.data;
+    dbError = retry.error;
+  }
 
   if (dbError || !data) {
     await supabase.storage.from(BUCKET_NAME).remove([storagePath]);
     throw new Error(
       dbError?.message?.includes('Quota exceeded')
-        ? 'Cloud library limit reached (50 saved charms max).'
+        ? 'Cloud vault limit reached (50 saved charms max).'
         : 'Could not save charm record to database.'
     );
   }
@@ -167,6 +215,7 @@ export async function saveCharmToSupabase(params: {
     label: data.label,
     animation: data.animation,
     enclosure: cleanEnclosure,
+    useCase: sanitizeUseCase(data.use_case ?? cleanUseCase),
     createdAt: new Date(data.created_at).getTime(),
     hashData: data.bitmap_rle,
     previewDataUrl: signed?.signedUrl || dataUrl,
@@ -208,6 +257,7 @@ async function attachSignedUrls(
       label: row.label,
       animation: row.animation,
       enclosure: sanitizeEnclosureDesign(row.enclosure_spec ?? decodedEnc),
+      useCase: sanitizeUseCase(row.use_case),
       createdAt: new Date(row.created_at).getTime(),
       hashData: row.bitmap_rle,
       previewDataUrl:
@@ -228,13 +278,29 @@ export async function listUserCloudCharms(): Promise<SavedCharm[]> {
   } = await supabase.auth.getUser();
   if (!user) return [];
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('charms')
-    .select('id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at')
+    .select(
+      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at'
+    )
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(24)
     .returns<CloudCharmRow[]>();
+
+  if (error) {
+    const legacy = await supabase
+      .from('charms')
+      .select(
+        'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at'
+      )
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(24)
+      .returns<CloudCharmRow[]>();
+    data = legacy.data;
+    error = legacy.error;
+  }
 
   if (error || !data) {
     throw new Error('Could not load saved charms from cloud.');
@@ -246,13 +312,29 @@ export async function listUserCloudCharms(): Promise<SavedCharm[]> {
 export async function listPublicCommunityCharms(): Promise<SavedCharm[]> {
   if (!supabase) return [];
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('charms')
-    .select('id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at')
+    .select(
+      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at'
+    )
     .eq('is_public', true)
     .order('created_at', { ascending: false })
     .limit(12)
     .returns<CloudCharmRow[]>();
+
+  if (error) {
+    const legacy = await supabase
+      .from('charms')
+      .select(
+        'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at'
+      )
+      .eq('is_public', true)
+      .order('created_at', { ascending: false })
+      .limit(12)
+      .returns<CloudCharmRow[]>();
+    data = legacy.data;
+    error = legacy.error;
+  }
 
   if (error || !data) {
     return [];
@@ -269,12 +351,27 @@ export async function recordCharmRemix(slug: string): Promise<void> {
 export async function fetchPublicCharmBySlug(slug: string): Promise<SavedCharm | null> {
   if (!supabase || !SLUG_REGEX.test(slug)) return null;
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('charms')
-    .select('id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at')
+    .select(
+      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at'
+    )
     .eq('slug', slug)
     .eq('is_public', true)
     .maybeSingle<CloudCharmRow>();
+
+  if (error) {
+    const legacy = await supabase
+      .from('charms')
+      .select(
+        'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at'
+      )
+      .eq('slug', slug)
+      .eq('is_public', true)
+      .maybeSingle<CloudCharmRow>();
+    data = legacy.data;
+    error = legacy.error;
+  }
 
   if (error || !data) return null;
 
@@ -294,6 +391,7 @@ export async function fetchPublicCharmBySlug(slug: string): Promise<SavedCharm |
     enclosure: sanitizeEnclosureDesign(
       data.enclosure_spec ?? decodeCharmPayload(data.bitmap_rle)?.enclosure
     ),
+    useCase: sanitizeUseCase(data.use_case),
     createdAt: new Date(data.created_at).getTime(),
     hashData: data.bitmap_rle,
     previewDataUrl: previewUrl,
@@ -327,7 +425,7 @@ export async function deleteCloudCharm(
 
   const { error } = await supabase.from('charms').delete().eq('id', charmId);
   if (error) {
-    throw new Error('Could not delete charm from cloud library.');
+    throw new Error('Could not delete charm from cloud vault.');
   }
 
   if (previewStoragePath) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BatteryCharging,
   CircuitBoard,
@@ -139,6 +139,13 @@ export const CircuitBreakdownView: React.FC<CircuitBreakdownViewProps> = ({
   const [exploded, setExploded] = useState(true);
   const [selectedPart, setSelectedPart] = useState<CircuitPartId>('mcu');
   const [signalActive, setSignalActive] = useState(false);
+  const signalTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (signalTimerRef.current !== null) window.clearTimeout(signalTimerRef.current);
+    };
+  }, []);
 
   const enclosure = sanitizeEnclosureDesign(rawEnclosure ?? DEFAULT_ENCLOSURE_DESIGN);
   const finishMeta = ENCLOSURE_FINISHES[enclosure.finish];
@@ -147,8 +154,9 @@ export const CircuitBreakdownView: React.FC<CircuitBreakdownViewProps> = ({
   const activeSpec = PART_SPECS[selectedPart];
 
   const triggerSignal = () => {
+    if (signalTimerRef.current !== null) window.clearTimeout(signalTimerRef.current);
     setSignalActive(true);
-    window.setTimeout(() => setSignalActive(false), 650);
+    signalTimerRef.current = window.setTimeout(() => setSignalActive(false), 650);
   };
 
   return (

@@ -17,7 +17,16 @@ function escapeHtml(input: string): string {
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   const slug = url.searchParams.get('c') ?? '';
-  const appOrigin = Deno.env.get('APP_ORIGIN') ?? 'https://pixelcharm.studio';
+  const rawOrigin = Deno.env.get('APP_ORIGIN') ?? '';
+  let appOrigin = 'https://supapixel.studio';
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      appOrigin = parsed.origin;
+    }
+  } catch {
+    // Use safe default origin when APP_ORIGIN is unset
+  }
 
   if (!SLUG_RE.test(slug)) {
     return Response.redirect(appOrigin, 302);
@@ -46,9 +55,9 @@ Deno.serve(async (req) => {
     ogImage = signed?.signedUrl ?? '';
   }
 
-  const safeTitle = escapeHtml(`${charm.label} — Pixel Charm Studio`);
+  const safeTitle = escapeHtml(`${charm.label} — Supa Pixel`);
   const safeDesc = escapeHtml(
-    `128x64 monochrome OLED keychain charm (${charm.animation === 'drift' ? 'Drift & Sparkle' : 'Bounce & Wave'}).`
+    `128x64 3D OLED keychain charm (${charm.animation === 'drift' ? 'Drift & Sparkle' : 'Bounce & Wave'}).`
   );
   const targetUrl = `${appOrigin}/?c=${encodeURIComponent(slug)}`;
   const safeTarget = escapeHtml(targetUrl);

@@ -19,6 +19,7 @@ import { AnimationMode, EnclosureDesign, StageMode } from '../types/charm';
 import { DEFAULT_ENCLOSURE_DESIGN } from '../utils/enclosurePresets';
 import { playSwitchClick, playWakeChirp } from '../utils/tactileAudio';
 import { CircuitBreakdownView } from './CircuitBreakdownView';
+import { Keychain3DStage } from './Keychain3DStage';
 import { KeychainHardwareModel } from './KeychainHardwareModel';
 import { OledMatrixCanvas } from './OledMatrixCanvas';
 
@@ -68,6 +69,15 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   const [arYaw, setArYaw] = useState(0);
   const [arPos, setArPos] = useState({ x: 0, y: 0 });
   const dragOriginRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const traceTimerRef = useRef<number | null>(null);
+  const pressTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (traceTimerRef.current !== null) window.clearTimeout(traceTimerRef.current);
+      if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (prevAnimRef.current !== animation) {
@@ -86,9 +96,9 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
     }
   };
 
-  const startCamera = async () => {
+  const startCamera = async (isCancelled?: () => boolean) => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraState('fallback');
+      if (!isCancelled?.()) setCameraState('fallback');
       return;
     }
     try {
@@ -96,25 +106,31 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      if (isCancelled?.()) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
       }
-      setCameraState('active');
+      if (!isCancelled?.()) setCameraState('active');
     } catch {
-      setCameraState('fallback');
+      if (!isCancelled?.()) setCameraState('fallback');
     }
   };
 
   useEffect(() => {
+    let cancelled = false;
     if (stageMode === 'ar') {
-      startCamera();
+      startCamera(() => cancelled);
     } else {
       stopCamera();
       setCameraState('idle');
     }
     return () => {
+      cancelled = true;
       stopCamera();
     };
   }, [stageMode]);
@@ -225,20 +241,22 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   };
 
   const triggerTracePulse = () => {
+    if (traceTimerRef.current !== null) window.clearTimeout(traceTimerRef.current);
     setTracePulseActive(true);
-    window.setTimeout(() => setTracePulseActive(false), 600);
+    traceTimerRef.current = window.setTimeout(() => setTracePulseActive(false), 600);
   };
 
   const handleKeychainTap = () => {
     playSwitchClick(soundEnabled);
+    if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current);
     setIsPressed(true);
-    window.setTimeout(() => setIsPressed(false), 150);
+    pressTimerRef.current = window.setTimeout(() => setIsPressed(false), 150);
     triggerTracePulse();
     onToggleAnimation();
   };
 
-  const handleTouchPadWake = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleTouchPadWake = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     playWakeChirp(soundEnabled);
     setPulseBurstUntil(performance.now() + 1100);
     triggerTracePulse();
@@ -286,9 +304,9 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
       className="studio-dot-mat relative flex flex-col justify-between rounded-2xl border border-zinc-200 overflow-hidden min-h-[560px]"
     >
       {/* Top Stage Header & View Switch */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-white/90 backdrop-blur-xs border-b border-zinc-200/80">
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-white border-b border-zinc-200">
         <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-zinc-500">
-          <span className="font-medium text-zinc-900">{charmLabel || 'Custom Charm'}</span>
+          <span className="font-medium text-zinc-900">{charmLabel || 'Supa Pixel'}</span>
           <span aria-hidden="true">·</span>
           <span>128 × 64</span>
         </div>
@@ -304,7 +322,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
                   : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
-              Studio Bench
+              3D Studio
             </button>
             <button
               type="button"
@@ -354,23 +372,18 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
         </div>
       </div>
 
-      {/* Mode 1: Classic Studio Bench Keychain with Custom Enclosure */}
+      {/* Mode 1: Interactive 3D Hardware & Exploded PCB Studio */}
       {stageMode === 'bench' ? (
-        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8">
-          <KeychainHardwareModel
-            buffer={buffer}
-            animation={animation}
-            enclosure={enclosure}
-            charmLabel={charmLabel}
-            isPaused={isPaused}
-            osdUntil={osdUntil}
-            pulseBurstUntil={pulseBurstUntil}
-            isPressed={isPressed}
-            showKeyring={true}
-            onTapKeychain={handleKeychainTap}
-            size="bench"
-          />
-        </div>
+        <Keychain3DStage
+          buffer={buffer}
+          animation={animation}
+          enclosure={enclosure}
+          isPaused={isPaused}
+          osdUntil={osdUntil}
+          pulseBurstUntil={pulseBurstUntil}
+          onToggleAnimation={handleKeychainTap}
+          onTriggerWake={() => handleTouchPadWake()}
+        />
       ) : stageMode === 'circuit' ? (
         <CircuitBreakdownView
           buffer={buffer}
@@ -586,7 +599,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
                 </button>
 
                 <div className="mt-2.5 flex items-center justify-between text-[9px] font-mono text-[#d4af37]/80 px-0.5">
-                  <span>PIXEL-CHARM REV 1.2 · I²C 0x3C</span>
+                  <span>SUPA-PIXEL REV 1.2 · I²C 0x3C</span>
                   <span>{tracePulseActive ? 'TX 400kHz' : '18.4 mA ACTIVE'}</span>
                 </div>
               </div>
@@ -658,7 +671,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
           <MousePointerClick className="w-4 h-4 text-orange-600 shrink-0" />
           <span>
             {stageMode === 'bench'
-              ? 'Tap the keychain or side button to toggle animations'
+              ? 'Drag to orbit 3D hardware · Click OLED or SW1 to switch · Slide Explode to reveal PCB'
               : stageMode === 'circuit'
                 ? 'Click layers or chips to inspect specs · Tap SW1 or PAD1 to test live OLED signals'
                 : 'Drag or enable Palm Lock · Tap SW1 to switch animation or TOUCH to wake'}

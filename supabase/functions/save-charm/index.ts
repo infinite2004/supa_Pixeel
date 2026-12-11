@@ -1,14 +1,87 @@
-// Supabase Edge Function: Validated & Rate-Limited Charm Save
+// Supabase Edge Function: Validated, Strict-Origin & Rate-Limited Charm Save
 // Deploy with: supabase functions deploy save-charm
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') ?? '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const ALLOWED_FINISHES = new Set(['matte-black', 'brushed-alu', 'clear-dev', 'terracotta', 'cobalt']);
+const ALLOWED_SILHOUETTES = new Set(['beveled', 'pill', 'chamfered']);
+const ALLOWED_MOUNTS = new Set(['top-loop', 'corner-eyelet', 'side-lug']);
+const ALLOWED_ACCENTS = new Set(['orange', 'brass', 'silver', 'stealth']);
+const ALLOWED_USE_CASES = new Set(['bag-charm', 'desk-pet', 'smart-badge', 'dev-kit']);
+
+function isOriginAllowed(origin: string): boolean {
+  if (!origin) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+
+  const configured = (Deno.env.get('ALLOWED_ORIGIN') ?? Deno.env.get('APP_ORIGIN') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (configured.includes(origin)) {
+    return true;
+  }
+
+  // Allow HTTPS Cloud Run / AI Studio app origins and local dev ports cleanly without '*' wildcard
+  if (
+    parsed.protocol === 'https:' &&
+    (parsed.hostname.endsWith('.run.app') || parsed.hostname.endsWith('.web.app'))
+  ) {
+    return true;
+  }
+
+  if (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function resolveCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') ?? '';
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+
+  if (isOriginAllowed(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+function sanitizeEnclosure(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return {};
+  const obj = raw as Record<string, unknown>;
+  const finish = typeof obj.finish === 'string' && ALLOWED_FINISHES.has(obj.finish) ? obj.finish : 'matte-black';
+  const silhouette =
+    typeof obj.silhouette === 'string' && ALLOWED_SILHOUETTES.has(obj.silhouette)
+      ? obj.silhouette
+      : 'beveled';
+  const lanyardMount =
+    typeof obj.lanyardMount === 'string' && ALLOWED_MOUNTS.has(obj.lanyardMount)
+      ? obj.lanyardMount
+      : 'top-loop';
+  const buttonAccent =
+    typeof obj.buttonAccent === 'string' && ALLOWED_ACCENTS.has(obj.buttonAccent)
+      ? obj.buttonAccent
+      : 'orange';
+  const showScrews = typeof obj.showScrews === 'boolean' ? obj.showScrews : true;
+  const engraving = typeof obj.engraving === 'string' ? obj.engraving.trim().slice(0, 14) : '';
+
+  return { finish, silhouette, lanyardMount, buttonAccent, showScrews, engraving };
+}
 
 function hasPngMagicBytes(bytes: Uint8Array): boolean {
   if (bytes.length < PNG_MAGIC.length) return false;
@@ -16,8 +89,14 @@ function hasPngMagicBytes(bytes: Uint8Array): boolean {
 }
 
 Deno.serve(async (req) => {
+  const corsHeaders = resolveCorsHeaders(req);
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return Response.json({ error: 'Method not allowed' }, { status: 405, headers: corsHeaders });
   }
 
   try {
@@ -26,9 +105,13 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Missing Authorization header' }, { status: 401, headers: corsHeaders });
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+
+    if (!supabaseUrl || !serviceRoleKey || !anonKey) {
+      return Response.json({ error: 'Server configuration incomplete' }, { status: 500, headers: corsHeaders });
+    }
 
     // Verify caller JWT using anon client + bearer token
     const userClient = createClient(supabaseUrl, anonKey, {
@@ -67,28 +150,37 @@ Deno.serve(async (req) => {
     const label = String(body.label ?? '').trim().slice(0, 28);
     const animation = body.animation === 'bounce' ? 'bounce' : 'drift';
     const conversionMode = body.conversion_mode === 'threshold' ? 'threshold' : 'dither';
-    const threshold = Math.max(32, Math.min(224, Math.round(Number(body.threshold ?? 128))));
+    const rawThreshold = Number(body.threshold ?? 128);
+    const threshold = Number.isFinite(rawThreshold)
+      ? Math.max(32, Math.min(224, Math.round(rawThreshold)))
+      : 128;
     const inverted = Boolean(body.inverted);
     const isPublic = Boolean(body.is_public);
+    const useCase =
+      typeof body.use_case === 'string' && ALLOWED_USE_CASES.has(body.use_case)
+        ? body.use_case
+        : 'bag-charm';
     const bitmapRle = String(body.bitmap_rle ?? '');
     const previewBase64 = String(body.preview_base64 ?? '');
-    const enclosureSpec =
-      body.enclosure_spec && typeof body.enclosure_spec === 'object' ? body.enclosure_spec : {};
+    const enclosureSpec = sanitizeEnclosure(body.enclosure_spec);
 
-    if (!label || bitmapRle.length < 4 || bitmapRle.length > 2048) {
+    if (!label || bitmapRle.length < 4 || bitmapRle.length > 2048 || previewBase64.length > 3_000_000) {
       return Response.json({ error: 'Invalid charm payload' }, { status: 400, headers: corsHeaders });
     }
 
     // Decode & validate PNG magic bytes + 2MB max size
     const rawB64 = previewBase64.replace(/^data:image\/png;base64,/, '');
     const binaryStr = atob(rawB64);
+    if (binaryStr.length > 2 * 1024 * 1024) {
+      return Response.json({ error: 'Oversized PNG payload' }, { status: 413, headers: corsHeaders });
+    }
     const pngBytes = new Uint8Array(binaryStr.length);
     for (let i = 0; i < binaryStr.length; i++) {
       pngBytes[i] = binaryStr.charCodeAt(i);
     }
 
-    if (pngBytes.length > 2 * 1024 * 1024 || !hasPngMagicBytes(pngBytes)) {
-      return Response.json({ error: 'Invalid PNG signature or oversized file' }, { status: 415, headers: corsHeaders });
+    if (!hasPngMagicBytes(pngBytes)) {
+      return Response.json({ error: 'Invalid PNG signature' }, { status: 415, headers: corsHeaders });
     }
 
     const charmId = crypto.randomUUID();
@@ -114,6 +206,7 @@ Deno.serve(async (req) => {
         inverted,
         bitmap_rle: bitmapRle,
         enclosure_spec: enclosureSpec,
+        use_case: useCase,
         preview_image_path: storagePath,
         is_public: isPublic,
       })

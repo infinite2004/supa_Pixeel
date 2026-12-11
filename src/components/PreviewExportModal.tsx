@@ -36,7 +36,7 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
   if (!isOpen) return null;
 
   const safeFileName =
-    (charmLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'pixel-charm') +
+    (charmLabel.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'supa-pixel') +
     '-oled-preview.png';
 
   const handleDownload = () => {
@@ -54,15 +54,18 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Fallback copy method
-      const input = document.createElement('input');
-      input.value = shareUrl;
-      document.body.appendChild(input);
-      input.select();
-      document.execCommand('copy');
-      document.body.removeChild(input);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2200);
+      try {
+        const input = document.createElement('input');
+        input.value = shareUrl;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2200);
+      } catch {
+        // ignore clipboard denial
+      }
     }
   };
 
@@ -71,7 +74,7 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/55 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
       <div
@@ -101,7 +104,7 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
           <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
             <img
               src={previewDataUrl}
-              alt={`${charmLabel || 'Pixel Charm'} OLED Keychain PNG Preview`}
+              alt={`${charmLabel || 'Supa Pixel'} OLED Keychain PNG Preview`}
               referrerPolicy="no-referrer"
               className="w-full h-auto block"
             />

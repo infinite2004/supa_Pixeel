@@ -47,6 +47,13 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    return () => {
+      serialPort?.close().catch(() => {});
+      bleConn?.disconnect();
+    };
+  }, [serialPort, bleConn]);
+
   const arduinoCode = useMemo(
     () =>
       codeTab === 'header'
@@ -107,11 +114,42 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
     }
   };
 
+  const handleDisconnectUsb = async () => {
+    if (!serialPort) return;
+    try {
+      await serialPort.close();
+    } catch {
+      // ignore already-closed serial handle
+    }
+    setSerialPort(null);
+    setStatusMessage('USB-C serial port disconnected.');
+  };
+
+  const handleDisconnectBle = () => {
+    if (!bleConn) return;
+    try {
+      bleConn.disconnect();
+    } catch {
+      // ignore already-disconnected GATT
+    }
+    setBleConn(null);
+    setStatusMessage('BLE keychain disconnected.');
+  };
+
   const handleCopyArduino = async () => {
     try {
       await navigator.clipboard.writeText(arduinoCode);
     } catch {
-      // ignore fallback
+      try {
+        const input = document.createElement('textarea');
+        input.value = arduinoCode;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      } catch {
+        // ignore clipboard denial
+      }
     }
     setCopiedCode(true);
     window.setTimeout(() => setCopiedCode(false), 2000);
@@ -122,7 +160,7 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="hardware-sync-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/55 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4"
       onClick={onClose}
     >
       <div
@@ -155,22 +193,22 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               type="button"
-              onClick={handleConnectUsb}
-              disabled={!isWebSerialSupported()}
+              onClick={serialPort ? handleDisconnectUsb : handleConnectUsb}
+              disabled={!serialPort && !isWebSerialSupported()}
               className="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-200 hover:border-zinc-400 bg-white text-xs font-medium text-zinc-900 disabled:opacity-45 cursor-pointer"
             >
               <Usb className="w-4 h-4 text-orange-600" />
-              <span>{serialPort ? 'USB Connected' : 'Connect USB-C'}</span>
+              <span>{serialPort ? 'Disconnect USB-C' : 'Connect USB-C'}</span>
             </button>
 
             <button
               type="button"
-              onClick={handleConnectBle}
-              disabled={!isWebBluetoothSupported()}
+              onClick={bleConn ? handleDisconnectBle : handleConnectBle}
+              disabled={!bleConn && !isWebBluetoothSupported()}
               className="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border border-zinc-200 hover:border-zinc-400 bg-white text-xs font-medium text-zinc-900 disabled:opacity-45 cursor-pointer"
             >
               <Bluetooth className="w-4 h-4 text-blue-600" />
-              <span>{bleConn ? 'BLE Connected' : 'Connect BLE'}</span>
+              <span>{bleConn ? 'Disconnect BLE' : 'Connect BLE'}</span>
             </button>
 
             <button

@@ -56,11 +56,11 @@ export function formatArduinoHeader(
   }
 
   const safeIdent =
-    (label.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_') || 'PIXEL_CHARM')
+    (label.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_') || 'SUPA_PIXEL')
       .replace(/^_+|_+$/g, '')
-      .slice(0, 24) || 'PIXEL_CHARM';
+      .slice(0, 24) || 'SUPA_PIXEL';
 
-  return `// Pixel Charm Studio — 128x64 Monochrome OLED Frame
+  return `// Supa Pixel — 128x64 Monochrome OLED Frame
 // Animation Mode: ${animation === 'drift' ? '1 (Drift & Sparkle)' : '2 (Bounce & Wave)'}
 #pragma once
 #include <pgmspace.h>
@@ -77,7 +77,7 @@ ${lines.join(',\n')}
  * compatible with the browser's [0xAA, 0x55, animMode, ...1024B, XOR] frame packet.
  */
 export function formatReceiverFirmwareSketch(): string {
-  return `// Pixel Charm Studio — ESP32-C3 + 0.96" SSD1306 Receiver Sketch
+  return `// Supa Pixel — ESP32-C3 + 0.96" SSD1306 Receiver Sketch
 // Libraries: Adafruit_GFX + Adafruit_SSD1306
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -101,10 +101,18 @@ void setup() {
 }
 
 void readSerialFrame() {
+  // Discard leading noise bytes until [0xAA, 0x55] header sync is aligned
+  while (Serial.available() >= 2 && Serial.peek() != 0xAA) {
+    Serial.read();
+  }
   if (Serial.available() < 1028) return;
-  if (Serial.read() != 0xAA || Serial.read() != 0x55) return;
+
+  Serial.read(); // Consume 0xAA
+  if (Serial.peek() != 0x55) return;
+  Serial.read(); // Consume 0x55
 
   uint8_t mode = Serial.read();
+  if (mode != 1 && mode != 2) mode = 1;
   uint8_t tmp[1024];
   uint8_t xorCalc = mode;
   for (int i = 0; i < 1024; i++) {
@@ -259,7 +267,7 @@ export async function connectBleKeychain(
   }
 
   return {
-    deviceName: device.name || 'Pixel Charm BLE',
+    deviceName: device.name || 'Supa Pixel BLE',
     sendFrame: async (buffer, animation) => {
       const packet = buildKeychainPacket(buffer, animation);
       // Chunk into 20-byte BLE MTU frames

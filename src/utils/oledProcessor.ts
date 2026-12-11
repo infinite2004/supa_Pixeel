@@ -188,7 +188,12 @@ export function encodeCharmPayload(
     cleanEnc.showScrews ? 1 : 0,
     cleanEnc.engraving,
   ]);
-  const encB64 = btoa(unescape(encodeURIComponent(encRaw)))
+  const encBytes = new TextEncoder().encode(encRaw);
+  let encBinary = '';
+  for (let i = 0; i < encBytes.length; i++) {
+    encBinary += String.fromCharCode(encBytes[i]);
+  }
+  const encB64 = btoa(encBinary)
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
@@ -249,7 +254,12 @@ export function decodeCharmPayload(
       try {
         const encBase = encB64Raw.replace(/-/g, '+').replace(/_/g, '/');
         const encPadded = encBase + '='.repeat((4 - (encBase.length % 4)) % 4);
-        const encJson = decodeURIComponent(escape(atob(encPadded)));
+        const encBin = atob(encPadded);
+        const encBytes = new Uint8Array(encBin.length);
+        for (let i = 0; i < encBin.length; i++) {
+          encBytes[i] = encBin.charCodeAt(i);
+        }
+        const encJson = new TextDecoder().decode(encBytes);
         const arr = JSON.parse(encJson) as unknown[];
         if (Array.isArray(arr)) {
           enclosure = sanitizeEnclosureDesign({
@@ -502,7 +512,7 @@ export function renderShareablePng(
 
   ctx.fillStyle = '#18181B';
   ctx.font = '600 32px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(label.trim() || 'Pixel Charm', 88, 786);
+  ctx.fillText(label.trim() || 'Supa Pixel', 88, 786);
 
   const animText = animation === 'drift' ? '01 · Drift & Sparkle' : '02 · Bounce & Wave';
   ctx.fillStyle = '#52525B';
@@ -516,7 +526,7 @@ export function renderShareablePng(
   ctx.textAlign = 'right';
   ctx.fillStyle = '#71717A';
   ctx.font = '600 20px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('Pixel Charm Studio', W - 88, 786);
+  ctx.fillText('Supa Pixel', W - 88, 786);
 
   ctx.fillStyle = '#EA580C';
   ctx.font = '500 17px "IBM Plex Mono", monospace';
@@ -545,3 +555,31 @@ function roundRectPath(
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
 }
+
+const PNG_MAGIC_BYTES = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/**
+ * Decodes a data:image/png;base64 URL into a validated PNG Blob in memory without relying on fetch().
+ */
+export function dataUrlToPngBlob(dataUrl: string): Blob {
+  if (!dataUrl.startsWith('data:image/png;base64,')) {
+    throw new Error('Preview image must be a PNG.');
+  }
+  const b64 = dataUrl.slice('data:image/png;base64,'.length);
+  const bin = atob(b64);
+  if (bin.length > 2 * 1024 * 1024) {
+    throw new Error('Preview PNG exceeds 2 MB upload limit.');
+  }
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const validMagic =
+    bytes.length >= PNG_MAGIC_BYTES.length &&
+    PNG_MAGIC_BYTES.every((b, idx) => bytes[idx] === b);
+  if (!validMagic) {
+    throw new Error('Preview PNG failed signature validation.');
+  }
+  return new Blob([bytes], { type: 'image/png' });
+}
+

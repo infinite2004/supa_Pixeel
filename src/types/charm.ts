@@ -30,6 +30,8 @@ export interface EnclosureDesign {
   engraving: string;
 }
 
+export type UseCaseId = 'bag-charm' | 'desk-pet' | 'smart-badge' | 'dev-kit';
+
 export type PaymentMethod = 'cod' | 'card';
 
 export interface ProcessingOptions {
@@ -57,6 +59,7 @@ export interface SavedCharm {
   label: string;
   animation: AnimationMode;
   enclosure?: EnclosureDesign;
+  useCase?: UseCaseId;
   createdAt: number;
   hashData: string;
   previewDataUrl: string;
@@ -71,6 +74,7 @@ export interface OrderInput {
   animation: AnimationMode;
   bitmapRle: string;
   enclosure: EnclosureDesign;
+  useCase?: UseCaseId;
   quantity: number;
   paymentMethod: PaymentMethod;
   customerName: string;
@@ -87,6 +91,7 @@ export interface ConfirmedOrder {
   charmLabel: string;
   animation: AnimationMode;
   enclosure: EnclosureDesign;
+  useCase?: UseCaseId;
   quantity: number;
   subtotalCents: number;
   shippingCents: number;

@@ -14,6 +14,7 @@ import {
   EnclosureDesign,
   EnclosureFinish,
   PaymentMethod,
+  UseCaseId,
 } from '../types/charm';
 import {
   BUTTON_ACCENT_META,
@@ -28,9 +29,12 @@ interface DeliveryCheckoutPanelProps {
   animation: AnimationMode;
   charmLabel: string;
   enclosure: EnclosureDesign;
+  useCase?: UseCaseId;
   onChangeEnclosure: (next: EnclosureDesign) => void;
   onEditEnclosureClick?: () => void;
   defaultEmail?: string | null;
+  localDataVersion?: number;
+  onOrderConfirmed?: (order: ConfirmedOrder) => void;
 }
 
 const FINISH_LIST = Object.values(ENCLOSURE_FINISHES);
@@ -40,9 +44,12 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
   animation,
   charmLabel,
   enclosure,
+  useCase = 'bag-charm',
   onChangeEnclosure,
   onEditEnclosureClick,
   defaultEmail,
+  localDataVersion = 0,
+  onOrderConfirmed,
 }) => {
   const [quantity, setQuantity] = useState(1);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
@@ -58,6 +65,10 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrder | null>(null);
   const [recentOrders, setRecentOrders] = useState<ConfirmedOrder[]>(() => loadRecentLocalOrders());
+
+  useEffect(() => {
+    setRecentOrders(loadRecentLocalOrders());
+  }, [localDataVersion]);
 
   useEffect(() => {
     if (defaultEmail && !customerEmail) {
@@ -85,6 +96,7 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
         animation,
         bitmapRle,
         enclosure,
+        useCase,
         quantity,
         paymentMethod,
         customerName,
@@ -96,6 +108,7 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
       });
       setConfirmedOrder(confirmed);
       setRecentOrders(loadRecentLocalOrders());
+      onOrderConfirmed?.(confirmed);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit order.');
     } finally {
@@ -172,7 +185,7 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
         <p className="text-xs text-zinc-500">
           {confirmedOrder.persistedToCloud
             ? 'Synced to your order ledger. Tracking details will arrive by email before dispatch.'
-            : 'Saved in your browser order history. Apply Supabase migrations 003 & 004 to persist orders in your database.'}
+            : 'Saved in your browser order history. Apply Supabase migrations 001–005 to persist orders in your database.'}
         </p>
 
         <button
@@ -199,7 +212,7 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
           </h3>
           <p className="text-xs text-zinc-600 mt-0.5">
             Machined &amp; assembled in your designed enclosure, pre-flashed with &ldquo;
-            {charmLabel || 'Pixel Charm'}&rdquo;, USB-C 120 mAh battery, and split-ring.
+            {charmLabel || 'Supa Pixel'}&rdquo;, USB-C 120 mAh battery, and split-ring.
           </p>
         </div>
 
@@ -454,6 +467,13 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
             <span>Total</span>
             <span className="font-mono tabular-nums">{formatUsd(totals.totalCents)}</span>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span>
+            Shipping details are write-only for guests or locked to your private signed-in account.
+          </span>
         </div>
 
         <button
