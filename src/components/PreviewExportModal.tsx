@@ -8,6 +8,7 @@ interface PreviewExportModalProps {
   onClose: () => void;
   previewDataUrl: string;
   shareUrl: string;
+  shareStatus: string;
   charmLabel: string;
   animation: AnimationMode;
 }
@@ -17,6 +18,7 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
   onClose,
   previewDataUrl,
   shareUrl,
+  shareStatus,
   charmLabel,
   animation,
 }) => {
@@ -74,6 +76,7 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
+      setShowShareUrl(false);
     } catch {
       setShowShareUrl(true);
     }
@@ -137,8 +140,9 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
 
             <button
               type="button"
+              disabled={!shareUrl}
               onClick={handleCopyLink}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-zinc-800 bg-white border border-zinc-300 hover:border-zinc-400 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="disabled:hidden flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-zinc-800 bg-white border border-zinc-300 hover:border-zinc-400 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {copied ? (
                 <>
@@ -154,8 +158,11 @@ export const PreviewExportModal: React.FC<PreviewExportModalProps> = ({
             </button>
           </div>
           <p className="mt-3 text-xs text-zinc-600">If the embedded preview blocks downloads, press and hold or right-click the image to save it.</p>
-          <p className="mt-1 text-xs text-zinc-600">A share link includes the design, label, and engraving. Anyone with the link can see them.</p>
-          {showShareUrl && (
+          <p className="mt-1 text-xs text-zinc-600" role="status">{shareStatus}{shareUrl && " Links include the design, label, and engraving."}</p>
+          {showShareUrl && shareUrl && (
+            <p role="status" className="mt-2 text-sm">Clipboard unavailable. Select and copy the link below.</p>
+          )}
+          {showShareUrl && shareUrl && (
             <input aria-label="Share link to copy manually" readOnly value={shareUrl}
               onFocus={(e) => e.currentTarget.select()}
               className="mt-3 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs" />

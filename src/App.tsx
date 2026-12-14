@@ -1,3 +1,4 @@
+import { prepareSvgArtwork } from './utils/svgArtwork';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { motion } from 'motion/react';
@@ -90,6 +91,51 @@ import { USE_CASE_BLUEPRINTS, USE_CASE_LIST } from './utils/useCaseBlueprints';
 const STORAGE_KEY = 'pixel-charm-studio-saved-v1';
 const LIVE_ORDERS = import.meta.env.VITE_ENABLE_LIVE_ORDERS === 'true' && isSupabaseConfigured;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_EDGE = 4096;
+const MAX_IMAGE_PIXELS = 12_000_000;
+
+function supportedRaster(bytes: Uint8Array) {
+  const at = (n: number, signature: number[]) => signature.every((value, index) => bytes[n + index] === value);
+  if (at(0, [137,80,78,71,13,10,26,10])) return 'image/png';
+  if (at(0, [255,216,255])) return 'image/jpeg';
+  if (at(0, [82,73,70,70]) && at(8, [87,69,66,80])) return 'image/webp';
+  return null;
+}
+function rasterDimensions(bytes: Uint8Array, mime: string) {
+  const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (mime === 'image/png' && bytes.length >= 24) return [d.getUint32(16), d.getUint32(20)];
+  if (mime === 'image/jpeg') {
+    let i = 2;
+    while (i + 3 < bytes.length && bytes[i] === 255) {
+      while (bytes[i] === 255) i++;
+      const marker = bytes[i++];
+      if (i + 2 > bytes.length || marker === 0xda || marker === 0xd9) break;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      const length = d.getUint16(i);
+      if (length < 2 || i + length > bytes.length) break;
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) && length >= 7) {
+        return [d.getUint16(i + 5), d.getUint16(i + 3)];
+      }
+      i += length;
+    }
+  }
+  if (mime === 'image/webp' && bytes.length >= 30) {
+    const chunk = String.fromCharCode(...bytes.subarray(12,16));
+    const u24 = (i: number) => bytes[i] + bytes[i + 1] * 256 + bytes[i + 2] * 65536;
+    if (chunk === 'VP8X') return [u24(24) + 1, u24(27) + 1];
+    if (chunk === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) return [d.getUint16(26,true) & 0x3fff, d.getUint16(28,true) & 0x3fff];
+    if (chunk === 'VP8L' && bytes[20] === 0x2f) {
+      const bits = d.getUint32(21,true);
+      return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+    }
+  }
+  return null;
+}
+
+const allowedDimensions = (width: number, height: number) =>
+  width > 0 && height > 0 && width <= MAX_IMAGE_EDGE && height <= MAX_IMAGE_EDGE &&
+  width * height <= MAX_IMAGE_PIXELS;
+
 
 const STUDIO_PAGES: Array<{
   id: Exclude<StudioPage, 'gallery'>;
@@ -103,7 +149,7 @@ const STUDIO_PAGES: Array<{
     stepNum: 1,
     label: '1. Character',
     heading: 'Choose or upload your character',
-    subheading: 'Drop any PNG, JPG, WebP, or SVG—or pick a built-in charm to start.',
+    subheading: 'Drop a PNG, JPG, WebP, or simple SVG, or pick a built-in charm.',
   },
   {
     id: 'tune',
@@ -214,6 +260,27 @@ export default function App() {
 
   const [buffer, setBuffer] = useState<Uint8Array>(() => new Uint8Array(OLED_WIDTH * OLED_HEIGHT));
   const [isDragging, setIsDragging] = useState(false);
+  const uploadGeneration = useRef(0);
+  const latestUploadOptions = useRef(options);
+  latestUploadOptions.current = options;
+  const [openingSharedCharm, setOpeningSharedCharm] = useState(() => new URLSearchParams(window.location.search).has('c') || window.location.hash.startsWith('#charm='));
+  const [shareOpenError, setShareOpenError] = useState('');
+  const [sharedPostCaption, setSharedPostCaption] = useState('');
+  const [galleryDraft, setGalleryDraft] = useState<{
+    buffer: Uint8Array;
+    animation: SavedCharm['animation'];
+    label: string;
+    enclosure: NonNullable<SavedCharm['enclosure']>;
+    useCase: NonNullable<SavedCharm['useCase']>;
+  } | null>(null);
+  const [galleryCaption, setGalleryCaption] = useState('');
+  const [gallerySubmitting, setGallerySubmitting] = useState(false);
+  const galleryPostPending = useRef(false);
+  const [galleryPostStatus, setGalleryPostStatus] = useState('');
+  const [galleryManualLink, setGalleryManualLink] = useState('');
+  const [modalShareStatus, setModalShareStatus] = useState('');
+  const savePendingRef = useRef(false);
+  useEffect(() => () => { uploadGeneration.current++; }, []);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -223,13 +290,14 @@ export default function App() {
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
 
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const galleryIdentity = useRef<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<'signin' | 'update_password'>('signin');
   const [cloudCharms, setCloudCharms] = useState<SavedCharm[]>([]);
   const [communityCharms, setCommunityCharms] = useState<SavedCharm[]>([]);
   const [cloudOrders, setCloudOrders] = useState<ConfirmedOrder[]>([]);
   const [saveAsPublic, setSaveAsPublic] = useState(false); // Private by default!
-  const [shelfTab, setShelfTab] = useState<'mine' | 'community'>('mine');
+  const [shelfTab, setShelfTab] = useState<'mine' | 'community'>('community');
   const [cloudSaving, setCloudSaving] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [localDataVersion, setLocalDataVersion] = useState(0);
@@ -269,50 +337,67 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const refreshCloudCharms = useCallback(async () => {
+  const cloudReadGeneration = useRef(0);
+  const galleryReadGeneration = useRef(0);
+  const [cloudReadError, setCloudReadError] = useState('');
+  const [galleryReadError, setGalleryReadError] = useState('');
+
+  const refreshPublicGallery = useCallback(async () => {
     if (!supabase) return;
+    const request = ++galleryReadGeneration.current;
     try {
-      const [mine, community, orders] = await Promise.all([
-        listUserCloudCharms(),
-        listPublicCommunityCharms(),
-        fetchUserCloudOrders(),
-      ]);
-      setCloudCharms(mine);
-      setCommunityCharms(community);
-      setCloudOrders(orders);
+      const items = await listPublicCommunityCharms();
+      if (request !== galleryReadGeneration.current) return;
+      setCommunityCharms(items);
+      setGalleryReadError('');
     } catch {
-      // Keep local view intact if offline
+      if (request === galleryReadGeneration.current) setGalleryReadError('The public gallery could not load. Please try again.');
     }
   }, []);
 
+  const refreshCloudCharms = useCallback(async () => {
+    if (!supabase) return;
+    const request = ++cloudReadGeneration.current;
+    const [mine, orders] = await Promise.allSettled([listUserCloudCharms(), fetchUserCloudOrders()]);
+    if (request !== cloudReadGeneration.current) return;
+    if (mine.status === 'fulfilled') setCloudCharms(mine.value);
+    if (orders.status === 'fulfilled') setCloudOrders(orders.value);
+    setCloudReadError(mine.status === 'rejected' || orders.status === 'rejected' ? 'Some account records could not load. Please try again.' : '');
+    void refreshPublicGallery();
+  }, [refreshPublicGallery]);
+
   useEffect(() => {
     if (!supabase) return;
-
+    let observed = false;
+    let active = true;
     supabase.auth.getUser().then(({ data }) => {
+      if (!active || observed) return;
+      galleryIdentity.current = data.user?.id ?? null;
       setCloudUser(data.user ?? null);
-      if (data.user) refreshCloudCharms();
-    });
-
-    listPublicCommunityCharms().then(setCommunityCharms).catch(() => {});
-
+      if (data.user) void refreshCloudCharms();
+    }).catch(() => {});
+    void refreshPublicGallery();
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      observed = true;
+      cloudReadGeneration.current++;
+      galleryIdentity.current = session?.user?.id ?? null;
       setCloudUser(session?.user ?? null);
+      setCloudCharms([]);
+      setCloudOrders([]);
+      setCloudReadError('');
       if (event === 'PASSWORD_RECOVERY') {
         setAuthInitialMode('update_password');
         setAuthModalOpen(true);
       }
-      if (session?.user) {
-        refreshCloudCharms();
-      } else {
-        setCloudCharms([]);
-        setCloudOrders([]);
-      }
+      if (session?.user) window.setTimeout(() => { if (active) void refreshCloudCharms(); }, 0);
     });
-
     return () => {
+      active = false;
+      cloudReadGeneration.current++;
+      galleryReadGeneration.current++;
       sub.subscription.unsubscribe();
     };
-  }, [refreshCloudCharms]);
+  }, [refreshCloudCharms, refreshPublicGallery]);
 
   const reprocessCurrentSource = useCallback((nextOptions: ProcessingOptions) => {
     if (!sourceMediaRef.current) return;
@@ -322,14 +407,16 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const generation = uploadGeneration.current;
+    const unchanged = () => active && generation === uploadGeneration.current;
 
     const hydrate = async () => {
       const params = new URLSearchParams(window.location.search);
       const slug = params.get('c');
 
       if (slug && isSupabaseConfigured) {
-        const cloudCharm = await fetchPublicCharmBySlug(slug);
-        if (active && cloudCharm) {
+        const cloudCharm = await fetchPublicCharmBySlug(slug).catch(() => null);
+        if (unchanged() && cloudCharm) {
           const decoded = decodeCharmPayload(cloudCharm.hashData);
           if (decoded) {
             setBuffer(decoded.buffer);
@@ -339,6 +426,7 @@ export default function App() {
             if (cloudCharm.useCase) setActiveUseCase(cloudCharm.useCase);
             setActivePresetId(null);
             setUploadedFileName('Shared Cloud Charm');
+            setSharedPostCaption(cloudCharm.caption ?? '');
             sourceMediaRef.current = null;
             setCurrentPage('stage');
             return;
@@ -350,7 +438,7 @@ export default function App() {
       if (hash.startsWith('#charm=')) {
         const payload = hash.slice('#charm='.length);
         const decoded = decodeCharmPayload(payload);
-        if (active && decoded) {
+        if (unchanged() && decoded) {
           setBuffer(decoded.buffer);
           setAnimation(decoded.animation);
           setCharmLabel(decoded.label);
@@ -363,7 +451,8 @@ export default function App() {
         }
       }
 
-      if (!active) return;
+      if (!unchanged()) return;
+      if (slug || hash.startsWith('#charm=')) setShareOpenError('This share link could not be opened. It may be invalid, unavailable, or no longer public. A starter is shown instead.');
       const first = STARTER_CHARMS[0];
       const canvas = renderStarterCharmCanvas(first);
       sourceMediaRef.current = canvas;
@@ -381,13 +470,16 @@ export default function App() {
       setBuffer(imageToOledBuffer(canvas, initialOptions));
     };
 
-    hydrate();
+    void hydrate().catch(() => {
+      if (active) setShareOpenError('Could not open this shared charm. You can start a new design.');
+    }).finally(() => { if (active) setOpeningSharedCharm(false); });
     return () => {
       active = false;
     };
   }, []);
 
   const handleSelectStarter = (charm: StarterCharm) => {
+    uploadGeneration.current++;
     setUploadError(null);
     setActivePresetId(charm.id);
     setUploadedFileName(null);
@@ -408,35 +500,45 @@ export default function App() {
     setBuffer(imageToOledBuffer(canvas, nextOptions));
   };
 
-  const processUploadedFile = (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Please choose an image file (PNG, JPG, WebP, or SVG).');
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError('Image exceeds 5 MB limit. Please pick a smaller file.');
-      return;
-    }
+  const processUploadedFile = async (file: File) => {
+    const generation = ++uploadGeneration.current;
     setUploadError(null);
-
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
+    let objectUrl: string | undefined;
+    try {
+      if (!file.size || file.size > MAX_UPLOAD_BYTES) throw new Error('Choose an image smaller than 5 MB.');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = supportedRaster(bytes);
+      if (generation !== uploadGeneration.current) return;
+      if (mime) {
+        const dimensions = rasterDimensions(bytes, mime);
+        if (!dimensions) throw new Error('This image header could not be read. Try a different file.');
+        if (!allowedDimensions(dimensions[0], dimensions[1])) throw new Error('Choose an image up to 4,096 pixels per side and 12 megapixels.');
+        objectUrl = URL.createObjectURL(file.slice(0, file.size, mime));
+      } else if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+        objectUrl = URL.createObjectURL(prepareSvgArtwork(bytes));
+      } else {
+        throw new Error('Choose a valid PNG, JPG, WebP, or simple SVG image.');
+      }
+      const img = new Image();
+      img.src = objectUrl;
+      try { await img.decode(); } catch { throw new Error('This image could not be decoded. Try a different file.'); }
+      if (generation !== uploadGeneration.current) return;
+      if (!allowedDimensions(img.naturalWidth, img.naturalHeight)) {
+        throw new Error('Choose an image up to 4,096 pixels per side and 12 megapixels.');
+      }
+      const nextBuf = imageToOledBuffer(img, latestUploadOptions.current);
       sourceMediaRef.current = img;
       setActivePresetId(null);
       setUploadedFileName(file.name);
       const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 28);
       setCharmLabel(cleanName || 'Custom Upload');
-      const nextBuf = imageToOledBuffer(img, options);
       setBuffer(nextBuf);
       setEditorTab('convert');
-      URL.revokeObjectURL(objectUrl);
-    };
-    img.onerror = () => {
-      setUploadError('Unable to read this image. Try another PNG or JPG.');
-      URL.revokeObjectURL(objectUrl);
-    };
-    img.src = objectUrl;
+    } catch (error) {
+      if (generation === uploadGeneration.current) setUploadError(error instanceof Error ? error.message : 'Unable to import this image.');
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -465,13 +567,8 @@ export default function App() {
     }
   };
 
-  const currentShareUrl = useMemo(() => {
-    const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
-    if (typeof window === 'undefined') return '';
-    return `${window.location.origin}${window.location.pathname}#charm=${payload}`;
-  }, [buffer, animation, charmLabel, enclosure]);
-
   const applyUseCaseBlueprint = (useCaseId: UseCaseId) => {
+    uploadGeneration.current++;
     const bp = USE_CASE_BLUEPRINTS[useCaseId];
     setActiveUseCase(useCaseId);
     setUploadError(null);
@@ -533,15 +630,97 @@ export default function App() {
     url.hash = `charm=${payload}`;
     setModalPreviewUrl(renderShareablePng(buffer, animation, charmLabel, enclosure));
     setModalShareUrl(url.toString());
+    setModalShareStatus('Anyone with this link can open a copy. It does not publish to the community gallery.');
     setModalOpen(true);
   };
 
+  const galleryPublicLink = (item: SavedCharm) => {
+    if (!item.isPublic || !item.slug || !/^[A-Za-z0-9_-]{1,100}$/.test(item.slug)) return '';
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set('c', item.slug);
+    return url.href;
+  };
+  const beginGalleryPost = (item?: SavedCharm) => {
+    if (galleryPostPending.current) return;
+    const decoded = item ? decodeCharmPayload(item.hashData) : null;
+    setShelfTab('community');
+    setGalleryPostStatus('');
+    setGalleryManualLink('');
+    if (item && !decoded) { setGalleryPostStatus('This saved design could not be opened.'); return; }
+    setGalleryCaption('');
+    setGalleryDraft({
+      buffer: (decoded?.buffer || buffer).slice(),
+      animation: item?.animation || animation,
+      label: (item?.label || charmLabel).trim() || 'Supa Pixel',
+      enclosure: { ...(item?.enclosure || decoded?.enclosure || enclosure) },
+      useCase: item?.useCase || activeUseCase,
+    });
+  };
+  const publishGalleryPost = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!cloudUser || !galleryDraft || !supabase || galleryPostPending.current) return;
+    if (galleryCaption.length > 280) { setGalleryPostStatus('The caption must be 280 characters or less.'); return; }
+    const postingUid = cloudUser.id;
+    if (galleryIdentity.current !== postingUid) return;
+    const caption = galleryCaption.trim();
+    galleryPostPending.current = true;
+    setGallerySubmitting(true);
+    setGalleryPostStatus('Publishing design…');
+    try {
+      const payload = {
+        ...galleryDraft,
+        caption,
+        conversionMode: options.conversion,
+        threshold: options.threshold,
+        inverted: options.invert,
+        isPublic: true,
+      };
+      const item = await saveCharmToSupabase(payload);
+      if (galleryIdentity.current !== postingUid) {
+        setGalleryDraft(null);
+        setGalleryCaption('');
+        setGalleryPostStatus('Account changed. Verify the post from the original account before retrying.');
+        return;
+      }
+      const publicUrl = galleryPublicLink(item);
+      if (!publicUrl) {
+        setGalleryPostStatus('The public link could not be confirmed. Check My Designs before posting again.');
+        return;
+      }
+      setCloudCharms(prev => [item, ...prev.filter(saved => saved.id !== item.id)]);
+      setCommunityCharms(prev => [{ ...item, source: 'community' }, ...prev.filter(saved => saved.id !== item.id)]);
+      setGalleryDraft(null);
+      setGalleryCaption('');
+      setGalleryPostStatus('Posted to the public gallery.');
+    } catch {
+      setGalleryPostStatus('Publishing could not be confirmed. Check My Designs before retrying; no local copy was created.');
+    } finally {
+      galleryPostPending.current = false;
+      setGallerySubmitting(false);
+    }
+  };
+
+  const copyGalleryLink = async (item: SavedCharm) => {
+    const url = galleryPublicLink(item);
+    if (!url) return;
+    setGalleryManualLink('');
+    try {
+      await navigator.clipboard.writeText(url);
+      setGalleryPostStatus('Public design link copied.');
+    } catch {
+      setGalleryManualLink(url);
+      setGalleryPostStatus('Clipboard unavailable. Copy the public link below.');
+    }
+  };
+
   const handleSaveShareablePreview = async () => {
+    if (savePendingRef.current) return;
     const previewUrl = renderShareablePng(buffer, animation, charmLabel, enclosure);
     const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
     let shareUrl = `${window.location.origin}${window.location.pathname}#charm=${payload}`;
 
-    window.history.replaceState(null, '', `${window.location.pathname}#charm=${payload}`);
+    let shareStatus = 'Saved in this browser. Anyone with this link can open a copy.';
+    savePendingRef.current = true;
 
     if (cloudUser && supabase) {
       setCloudSaving(true);
@@ -559,6 +738,10 @@ export default function App() {
           isPublic: saveAsPublic,
         });
         setCloudCharms((prev) => [savedCloud, ...prev]);
+        shareStatus = savedCloud.isPublic
+          ? 'Published to the community gallery. Anyone with the link can view it.'
+          : 'Saved to your private library. No public link was created.';
+        if (!savedCloud.isPublic) shareUrl = '';
         if (savedCloud.isPublic) {
           setCommunityCharms((prev) => [savedCloud, ...prev]);
           if (savedCloud.slug) {
@@ -566,7 +749,9 @@ export default function App() {
           }
         }
       } catch (err) {
-        setCloudNotice(err instanceof Error ? err.message : 'Cloud save failed. You can still download your preview.');
+        setCloudNotice('Cloud save could not be confirmed. Check My Designs before retrying.');
+        shareStatus = 'Cloud save could not be confirmed. You can download this preview or share a copy by link.';
+        if (!saveAsPublic) shareUrl = '';
       } finally {
         setCloudSaving(false);
       }
@@ -588,7 +773,9 @@ export default function App() {
     }
 
     setModalPreviewUrl(previewUrl);
+    savePendingRef.current = false;
     setModalShareUrl(shareUrl);
+    setModalShareStatus(shareStatus);
     setModalOpen(true);
   };
 
@@ -607,6 +794,8 @@ export default function App() {
   };
 
   const handleLoadSaved = (saved: SavedCharm) => {
+    setSharedPostCaption('');
+    uploadGeneration.current++;
     const decoded = decodeCharmPayload(saved.hashData);
     if (!decoded) return;
     setBuffer(decoded.buffer);
@@ -667,6 +856,7 @@ export default function App() {
   const handleSignOut = async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
+    galleryIdentity.current = null;
     setCloudUser(null);
     setCloudCharms([]);
     setCloudOrders([]);
@@ -674,6 +864,8 @@ export default function App() {
   };
 
   const handleResetToDefault = () => {
+    setSharedPostCaption('');
+    uploadGeneration.current++;
     window.history.replaceState(null, '', window.location.pathname);
     setActiveUseCase('bag-charm');
     setSourceInputMode('artwork');
@@ -959,7 +1151,7 @@ export default function App() {
                         <input
                           ref={fileInputRef}
                           type="file"
-                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
                           onChange={handleFileChange}
                           className="sr-only"
                         />
@@ -1524,6 +1716,12 @@ export default function App() {
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-6"
           >
+            {sharedPostCaption && (
+              <aside aria-label="Shared design caption" className="lg:col-span-12 rounded-xl border border-zinc-200 bg-white p-4">
+                <p className="text-xs font-semibold text-zinc-500">From the gallery post</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-zinc-800">{sharedPostCaption}</p>
+              </aside>
+            )}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Interactive Bench / AR / Final Wired Circuit Stage (8 cols) */}
               <div className="lg:col-span-8">
@@ -1789,7 +1987,7 @@ export default function App() {
                     }`}
                   >
                     <Cpu className="w-4 h-4" />
-                    <span>Flash DIY Board</span>
+                    <span>Send to DIY receiver</span>
                   </button>
                 </div>
 
@@ -1906,7 +2104,7 @@ export default function App() {
                         : 'text-zinc-600 hover:text-zinc-900'
                     }`}
                   >
-                    {cloudUser ? 'Cloud Library' : 'Saved Previews'}
+                    My Designs
                   </button>
                   <button
                     type="button"
@@ -1922,7 +2120,7 @@ export default function App() {
                 </div>
                 <p className="text-sm text-zinc-600 mt-2">
                   {shelfTab === 'community'
-                    ? 'Public charms & enclosures shared via Supabase. Click any charm to remix it.'
+                    ? 'Browse public designs, open a share link, or make your own version.'
                     : cloudUser
                       ? `Synced for ${cloudUser.email} · Click a preview to load or toggle public sharing.`
                       : 'Recent snapshots saved locally. Sign in with Supabase to sync across devices.'}
@@ -1970,11 +2168,56 @@ export default function App() {
               </p>
             )}
 
+            {(shelfTab === 'community' ? galleryReadError : cloudUser && cloudReadError) && (
+              <div className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm" role="status">
+                {shelfTab === 'community' ? galleryReadError : cloudReadError}
+                <button type="button" className="ml-3 min-h-11 underline" onClick={() => shelfTab === 'community' ? void refreshPublicGallery() : void refreshCloudCharms()}>Retry</button>
+              </div>
+            )}
+            {shelfTab === 'community' && (
+              <div className="mb-5 rounded-xl border border-zinc-200 bg-white p-4 sm:p-5">
+                <h3 className="text-base font-semibold text-zinc-900">Share a design with the community</h3>
+                <p className="mt-1 text-sm text-zinc-600">Post your current design, or choose a saved design from My Designs. Posting makes a public copy and does not change a private original.</p>
+                {!galleryDraft && (
+                  <button type="button" disabled={!isSupabaseConfigured} onClick={() => beginGalleryPost()}
+                    className="mt-3 min-h-11 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white disabled:bg-zinc-400">
+                    Post current design
+                  </button>
+                )}
+                {!isSupabaseConfigured && <p className="mt-2 text-sm">Online posting is unavailable until sign-in is configured.</p>}
+                {galleryDraft && (
+                  <form onSubmit={publishGalleryPost} className="mt-4 space-y-3">
+                    <p className="break-words text-sm font-medium">Design: {galleryDraft.label}</p>
+                    <label htmlFor="gallery-caption" className="block text-sm font-medium">Caption (optional)</label>
+                    <textarea id="gallery-caption" disabled={gallerySubmitting} maxLength={280} rows={3} value={galleryCaption}
+                      aria-describedby="gallery-caption-help" onChange={event => setGalleryCaption(event.target.value)}
+                      className="block w-full resize-y rounded-lg border border-zinc-300 px-3 py-2 text-sm" />
+                    <p id="gallery-caption-help" className="text-xs text-zinc-600">{galleryCaption.length}/280. Your design, label, engraving, and caption will be public.</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {!cloudUser ? (
+                        <button type="button" onClick={() => { setAuthInitialMode('signin'); setAuthModalOpen(true); }}
+                          className="min-h-11 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white">Sign in to post</button>
+                      ) : (
+                        <button type="submit" disabled={gallerySubmitting}
+                          className="min-h-11 rounded-lg bg-zinc-900 px-4 text-sm font-semibold text-white disabled:bg-zinc-400">
+                          {gallerySubmitting ? 'Publishing…' : 'Publish publicly'}
+                        </button>
+                      )}
+                      <button type="button" disabled={gallerySubmitting} onClick={() => { setGalleryDraft(null); setGalleryCaption(''); }}
+                        className="min-h-11 px-2 text-sm underline">Cancel</button>
+                    </div>
+                  </form>
+                )}
+                <p role="status" className="mt-2 text-sm text-zinc-700">{galleryPostStatus}</p>
+                {galleryManualLink && <input aria-label="Public design link" readOnly value={galleryManualLink}
+                  onFocus={event => event.currentTarget.select()} className="mt-2 w-full rounded border border-zinc-300 p-2 text-sm" />}
+              </div>
+            )}
             {displayedCharms.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 bg-white/70 px-6 py-12 text-center">
                 <p className="text-sm font-medium text-zinc-700">
                   {shelfTab === 'community'
-                    ? 'No public community charms yet'
+                    ? (galleryReadError ? 'Gallery unavailable' : 'No public community charms yet')
                     : 'No saved previews yet'}
                 </p>
                 <p className="text-xs text-zinc-500 mt-1">
@@ -2010,6 +2253,21 @@ export default function App() {
                         )}
                       </div>
                     </button>
+                    {shelfTab === 'community' && item.caption && (
+                      <p className="whitespace-pre-wrap break-words px-4 pt-3 text-sm text-zinc-700">
+                        {item.caption}
+                      </p>
+                    )}
+                    {shelfTab === 'community' && galleryPublicLink(item) && (
+                      <div className="flex flex-wrap gap-2 px-4 pt-2 text-xs">
+                        <a href={galleryPublicLink(item)} className="inline-flex min-h-11 items-center underline">Open design</a>
+                        <button type="button" onClick={() => void copyGalleryLink(item)} className="min-h-11 underline">Copy public link</button>
+                      </div>
+                    )}
+                    {shelfTab === 'mine' && (
+                      <button type="button" disabled={!isSupabaseConfigured} onClick={() => beginGalleryPost(item)}
+                        className="mx-4 mt-2 min-h-11 text-xs underline disabled:opacity-50" aria-label={`Post ${item.label} to gallery`}>Post to gallery</button>
+                    )}
                     <div className="px-4 py-3 flex items-center justify-between gap-2 border-t border-zinc-100">
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-zinc-900 truncate">
@@ -2119,11 +2377,19 @@ export default function App() {
         </div>
       </footer>
 
+      {shareOpenError && (
+        <div className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-lg items-center gap-3 rounded border border-amber-300 bg-white px-4 py-3 text-sm text-zinc-900" role="status">
+          <span>{shareOpenError}</span>
+          <button type="button" className="min-h-11 shrink-0 underline" onClick={() => setShareOpenError('')}>Dismiss</button>
+        </div>
+      )}
+      {openingSharedCharm && <div className="fixed inset-x-3 bottom-20 z-40 mx-auto max-w-lg rounded border border-zinc-300 bg-white p-4 text-sm" role="status">Opening shared charm…</div>}
       <PreviewExportModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         previewDataUrl={modalPreviewUrl}
-        shareUrl={modalShareUrl || currentShareUrl}
+        shareUrl={modalShareUrl}
+        shareStatus={modalShareStatus}
         charmLabel={charmLabel}
         animation={animation}
       />

@@ -155,7 +155,7 @@ export const USE_CASE_BLUEPRINTS: Record<UseCaseId, UseCaseBlueprint> = {
   'dev-kit': {
     id: 'dev-kit',
     title: 'DIY Circuit & Dev Kit',
-    tagline: 'Exposed PCB & firmware flashing',
+    tagline: 'Exposed PCB and artwork transfer',
     idealFor: 'Engineers & hardware hackers building custom ESP32-C3 + SSD1306 boards over I²C/BLE.',
     starterId: 'saturn-orbit',
     defaultLabel: 'Dev Build',
@@ -187,9 +187,9 @@ export const USE_CASE_BLUEPRINTS: Record<UseCaseId, UseCaseBlueprint> = {
     },
     stepGuidance: {
       character: 'Drop any sprite or test pattern—we pack it directly into a 1,024-byte SSD1306 bitmap.',
-      tune: 'Inspect individual pixel states on the 128×64 Touch-Up grid before flashing.',
+      tune: 'Inspect individual pixels on the 128×64 grid before transfer.',
       stage: 'Use 3D Explode to inspect the 5-layer stack and click Final Circuit for full netlist pinout.',
-      save: 'Download the C++ PROGMEM header / .ino sketch or flash your ESP32-C3 directly over USB-C/BLE.',
+      save: 'Download a C++ bitmap header or USB receiver sketch. Transfer requires a compatible receiver already installed.',
     },
   },
 };

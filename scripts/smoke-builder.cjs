@@ -35,5 +35,27 @@ async function bundle(file,name,enabled){
  const blob=png.dataUrlToPngBlob(fixture);
  assert.equal(blob.type,'image/png');assert.deepEqual([...new Uint8Array(await blob.arrayBuffer()).slice(0,8)],[137,80,78,71,13,10,26,10]);
  assert.throws(()=>png.dataUrlToPngBlob('data:image/png;base64,aGVsbG8='));
+ const pixels=Uint8Array.from({length:8192},(_,i)=>i%7===0?1:0);
+ const shell={finish:'clear-dev',silhouette:'beveled',lanyardMount:'top-loop',buttonAccent:'orange',showScrews:true,engraving:'QA'};
+ for(const label of ['Miso.v1','QA...Bot.','Miso 🐈','Café 星',"Kaiju! (artist’s #2)"]) {
+   const encoded=png.encodeCharmPayload(pixels,'bounce',label,shell);
+   assert.match(encoded,/^[A-Za-z0-9._~%-]+$/);
+   for(const sample of [encoded,encoded.replace(/%2E/g,'.')]) {
+     const roundTrip=png.decodeCharmPayload(sample);
+     assert.equal(roundTrip.label,label);assert.equal(roundTrip.animation,'bounce');
+     assert.deepEqual(roundTrip.buffer,pixels);assert.equal(roundTrip.enclosure.engraving,'QA');
+   }
+ }
+ const old=png.encodeCharmPayload(pixels,'drift','Legacy Charm');
+ assert.deepEqual(png.decodeCharmPayload(old).buffer,pixels);
+ assert.equal(png.decodeCharmPayload(old.slice(0,-6)),null);
+ assert.equal(png.decodeCharmPayload('3'+old.slice(1)),null);
+ assert.equal(png.decodeCharmPayload(old+'~'),null);
+ const hw=await bundle('src/services/hardwareBridge.ts','px-hardware','false');
+ assert.match(hw.formatArduinoHeader(pixels,'2 Cats','bounce'),/uint8_t SUPA_PIXEL_2_CATS_BITMAP\[1024\]/);
+ const frame=hw.buildKeychainPacket(pixels,'bounce');
+ assert.equal(frame.length,1028);assert.equal(frame[2],2);
+ assert.equal(frame.at(-1),frame.slice(2,-1).reduce((checksum,byte)=>checksum^byte,0));
+ console.log('PASS: new and legacy dotted share links; Unicode; bitmap and shell round-trip; Arduino symbol and transfer packet.');
  console.log('PASS: checkout gate; pricing; failed insert (no receipt or retry); persisted insert and reduced browser receipt; PNG signature; invalid PNG rejection.');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(temp,{recursive:true,force:true}));

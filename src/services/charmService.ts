@@ -8,7 +8,6 @@ import {
 } from '../types/charm';
 import { DEFAULT_ENCLOSURE_DESIGN, sanitizeEnclosureDesign } from '../utils/enclosurePresets';
 import {
-  dataUrlToPngBlob,
   decodeCharmPayload,
   encodeCharmPayload,
   renderShareablePng,
@@ -23,6 +22,7 @@ function sanitizeUseCase(raw?: string | null): UseCaseId {
 }
 
 interface CloudCharmRow {
+  caption: string | null;
   id: string;
   slug: string;
   label: string;
@@ -49,6 +49,7 @@ export async function saveCharmToSupabase(params: {
   enclosure?: EnclosureDesign;
   useCase?: UseCaseId;
   isPublic?: boolean;
+  caption?: string;
 }): Promise<SavedCharm> {
   if (!supabase) {
     throw new Error('Supabase is not configured yet.');
@@ -67,6 +68,10 @@ export async function saveCharmToSupabase(params: {
   const cleanEnclosure = sanitizeEnclosureDesign(params.enclosure ?? DEFAULT_ENCLOSURE_DESIGN);
   const cleanUseCase = sanitizeUseCase(params.useCase);
   const isPublic = params.isPublic === true; // Private by default unless explicitly published
+  const caption = params.caption?.trim() || null;
+  if (caption && (!isPublic || Array.from(caption).length > 280 || /[\x00-\x09\x0B-\x1F\x7F]/.test(caption))) {
+    throw new Error('A caption is only for a public post and can contain up to 280 plain-text characters.');
+  }
   const bitmapRle = encodeCharmPayload(
     params.buffer,
     params.animation,
@@ -85,11 +90,11 @@ export async function saveCharmToSupabase(params: {
     cleanEnclosure
   );
 
-  // Prefer the rate-limited & PNG-signature-verified Edge Function when deployed
+  // Exactly one write path. A network failure may occur after the server commits.
+  const uncertain = 'Cloud save could not be confirmed. Check your Cloud Vault before saving again.';
+  let result;
   try {
-    const { data: edgeData, error: edgeErr } = await supabase.functions.invoke<{
-      charm?: CloudCharmRow;
-    }>('save-charm', {
+    result = await supabase.functions.invoke<{ charm?: CloudCharmRow }>('save-charm', {
       body: {
         label: sanitizedLabel,
         animation: params.animation,
@@ -101,128 +106,35 @@ export async function saveCharmToSupabase(params: {
         use_case: cleanUseCase,
         preview_base64: dataUrl,
         is_public: isPublic,
+        caption,
       },
     });
-
-    if (!edgeErr && edgeData?.charm) {
-      const row = edgeData.charm;
-      let signedPreview = dataUrl;
-      if (row.preview_image_path) {
-        const { data: signed } = await supabase.storage
-          .from(BUCKET_NAME)
-          .createSignedUrl(row.preview_image_path, 3600);
-        if (signed?.signedUrl) signedPreview = signed.signedUrl;
-      }
-      return {
-        id: row.id,
-        slug: row.slug,
-        label: row.label,
-        animation: row.animation,
-        enclosure: cleanEnclosure,
-        useCase: sanitizeUseCase(row.use_case),
-        createdAt: new Date(row.created_at).getTime(),
-        hashData: row.bitmap_rle,
-        previewDataUrl: signedPreview,
-        isPublic: row.is_public,
-        previewStoragePath: row.preview_image_path,
-        remixCount: row.remix_count ?? 0,
-        source: 'cloud',
-      };
-    }
-
-    const status = (edgeErr as { context?: { status?: number } } | null)?.context?.status;
-    if (status === 429) {
-      throw new Error('Save rate limit reached. Wait a minute before saving again.');
-    }
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('rate limit')) {
-      throw err;
-    }
-    // Edge Function not deployed yet — fall back seamlessly to direct RLS Storage + PostgREST
+  } catch {
+    throw new Error(uncertain);
   }
-
-  const pngBlob = dataUrlToPngBlob(dataUrl);
-
-  const charmId = crypto.randomUUID();
-  const storagePath = `${user.id}/${charmId}.png`;
-
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET_NAME)
-    .upload(storagePath, pngBlob, {
-      contentType: 'image/png',
-      upsert: false,
-    });
-
-  if (uploadError) {
-    throw new Error('Could not upload PNG preview to cloud storage.');
+  if (result.error) {
+    const status = (result.error as { context?: { status?: number } }).context?.status;
+    if (status === 429) throw new Error('Save rate limit reached. Wait a minute before saving again.');
+    if (status === 401 || status === 403) throw new Error('Cloud save is not authorized. Check your sign-in.');
+    if (status === 400 || status === 413 || status === 415) throw new Error('The server rejected this charm or its preview.');
+    if (status === 409) throw new Error('Cloud vault limit reached (50 saved charms max).');
+    if (status === 404) throw new Error('Cloud save is unavailable. Your charm was not saved to the cloud.');
+    throw new Error(uncertain);
   }
-
-  let { data, error: dbError } = await supabase
-    .from('charms')
-    .insert({
-      id: charmId,
-      label: sanitizedLabel,
-      animation: params.animation,
-      conversion_mode: params.conversionMode,
-      threshold: Math.max(32, Math.min(224, Math.round(params.threshold))),
-      inverted: params.inverted,
-      bitmap_rle: bitmapRle,
-      enclosure_spec: cleanEnclosure,
-      use_case: cleanUseCase,
-      preview_image_path: storagePath,
-      is_public: isPublic,
-    })
-    .select()
-    .single<CloudCharmRow>();
-
-  // Graceful fallback if migration 005/004 columns aren't applied yet
-  if (dbError) {
-    const retry = await supabase
-      .from('charms')
-      .insert({
-        id: charmId,
-        label: sanitizedLabel,
-        animation: params.animation,
-        conversion_mode: params.conversionMode,
-        threshold: Math.max(32, Math.min(224, Math.round(params.threshold))),
-        inverted: params.inverted,
-        bitmap_rle: bitmapRle,
-        preview_image_path: storagePath,
-        is_public: isPublic,
-      })
-      .select()
-      .single<CloudCharmRow>();
-    data = retry.data;
-    dbError = retry.error;
+  const row = result.data?.charm;
+  if (!row || typeof row.id !== 'string' || !SLUG_REGEX.test(row.slug)
+      || row.bitmap_rle !== bitmapRle || row.use_case !== cleanUseCase
+      || (row.caption ?? null) !== caption || row.is_public !== isPublic || !row.enclosure_spec || !Number.isFinite(Date.parse(row.created_at))) {
+    throw new Error(uncertain);
   }
-
-  if (dbError || !data) {
-    await supabase.storage.from(BUCKET_NAME).remove([storagePath]);
-    throw new Error(
-      dbError?.message?.includes('Quota exceeded')
-        ? 'Cloud vault limit reached (50 saved charms max).'
-        : 'Could not save charm record to database.'
-    );
-  }
-
-  const { data: signed } = await supabase.storage
-    .from(BUCKET_NAME)
-    .createSignedUrl(storagePath, 3600);
-
+  // The response already acknowledges the write. Preview signing is secondary;
+  // never turn a completed save into a failed save because signing failed.
   return {
-    id: data.id,
-    slug: data.slug,
-    label: data.label,
-    animation: data.animation,
-    enclosure: cleanEnclosure,
-    useCase: sanitizeUseCase(data.use_case ?? cleanUseCase),
-    createdAt: new Date(data.created_at).getTime(),
-    hashData: data.bitmap_rle,
-    previewDataUrl: signed?.signedUrl || dataUrl,
-    isPublic: data.is_public,
-    previewStoragePath: data.preview_image_path,
-    remixCount: data.remix_count ?? 0,
-    source: 'cloud',
+    id: row.id, slug: row.slug, label: row.label, caption: row.caption ?? undefined, animation: row.animation,
+    enclosure: sanitizeEnclosureDesign(row.enclosure_spec), useCase: cleanUseCase,
+    createdAt: Date.parse(row.created_at), hashData: row.bitmap_rle, previewDataUrl: dataUrl,
+    isPublic: row.is_public, previewStoragePath: row.preview_image_path,
+    remixCount: row.remix_count ?? 0, source: 'cloud',
   };
 }
 
@@ -255,6 +167,7 @@ async function attachSignedUrls(
       id: row.id,
       slug: row.slug,
       label: row.label,
+      caption: row.caption ?? undefined,
       animation: row.animation,
       enclosure: sanitizeEnclosureDesign(row.enclosure_spec ?? decodedEnc),
       useCase: sanitizeUseCase(row.use_case),
@@ -274,33 +187,21 @@ export async function listUserCloudCharms(): Promise<SavedCharm[]> {
   if (!supabase) return [];
 
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await supabase.auth.getUser();
+  if (authError && authError.name !== 'AuthSessionMissingError') throw new Error('Could not verify cloud sign-in.');
   if (!user) return [];
 
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from('charms')
     .select(
-      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at'
+      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at, caption'
     )
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(24)
     .returns<CloudCharmRow[]>();
 
-  if (error) {
-    const legacy = await supabase
-      .from('charms')
-      .select(
-        'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at'
-      )
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(24)
-      .returns<CloudCharmRow[]>();
-    data = legacy.data;
-    error = legacy.error;
-  }
 
   if (error || !data) {
     throw new Error('Could not load saved charms from cloud.');
@@ -312,32 +213,19 @@ export async function listUserCloudCharms(): Promise<SavedCharm[]> {
 export async function listPublicCommunityCharms(): Promise<SavedCharm[]> {
   if (!supabase) return [];
 
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from('charms')
     .select(
-      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at'
+      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at, caption'
     )
     .eq('is_public', true)
     .order('created_at', { ascending: false })
     .limit(12)
     .returns<CloudCharmRow[]>();
 
-  if (error) {
-    const legacy = await supabase
-      .from('charms')
-      .select(
-        'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at'
-      )
-      .eq('is_public', true)
-      .order('created_at', { ascending: false })
-      .limit(12)
-      .returns<CloudCharmRow[]>();
-    data = legacy.data;
-    error = legacy.error;
-  }
 
   if (error || !data) {
-    return [];
+    throw new Error('Could not load the Community Gallery.');
   }
 
   return attachSignedUrls(data, 'community');
@@ -351,29 +239,18 @@ export async function recordCharmRemix(slug: string): Promise<void> {
 export async function fetchPublicCharmBySlug(slug: string): Promise<SavedCharm | null> {
   if (!supabase || !SLUG_REGEX.test(slug)) return null;
 
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from('charms')
     .select(
-      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at'
+      'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, enclosure_spec, use_case, preview_image_path, is_public, remix_count, created_at, caption'
     )
     .eq('slug', slug)
     .eq('is_public', true)
     .maybeSingle<CloudCharmRow>();
 
-  if (error) {
-    const legacy = await supabase
-      .from('charms')
-      .select(
-        'id, slug, label, animation, conversion_mode, threshold, inverted, bitmap_rle, preview_image_path, is_public, created_at'
-      )
-      .eq('slug', slug)
-      .eq('is_public', true)
-      .maybeSingle<CloudCharmRow>();
-    data = legacy.data;
-    error = legacy.error;
-  }
 
-  if (error || !data) return null;
+  if (error) throw new Error('Could not load this shared charm.');
+  if (!data) return null;
 
   let previewUrl = '';
   if (data.preview_image_path) {
@@ -387,6 +264,7 @@ export async function fetchPublicCharmBySlug(slug: string): Promise<SavedCharm |
     id: data.id,
     slug: data.slug,
     label: data.label,
+    caption: data.caption ?? undefined,
     animation: data.animation,
     enclosure: sanitizeEnclosureDesign(
       data.enclosure_spec ?? decodeCharmPayload(data.bitmap_rle)?.enclosure

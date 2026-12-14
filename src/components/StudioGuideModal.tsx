@@ -24,30 +24,30 @@ interface StudioGuideModalProps {
 const STEPS_OVERVIEW = [
   {
     step: '01',
-    title: 'Pick Use Case & Artwork',
+    title: 'Add artwork',
     detail:
-      'Choose a ready-made workflow (Bag/Pet Tag, Desk Companion, Smart Badge, or DIY Dev Kit), upload any PNG/JPG/SVG/WebP, or generate crisp pixel text badges right inside the browser.',
+      'Start with a sample, a PNG, JPG, WebP, or simple self-contained SVG. Build presets are optional and replace the current design.',
     icon: Upload,
   },
   {
     step: '02',
-    title: 'Tune Pixels & Battery Life',
+    title: 'Tune the OLED pixels',
     detail:
-      'Apply 1-click dithering/contrast presets or paint individual 128 × 64 pixels while monitoring live SSD1306 pixel draw and 120 mAh battery runtime.',
+      'Try conversion presets or paint individual pixels. The current and battery figures are software estimates, not measurements.',
     icon: SlidersHorizontal,
   },
   {
     step: '03',
-    title: '3D Shell, AR & Final Circuit',
+    title: 'Preview the shell',
     detail:
-      'Customize CNC aluminum or Clear Polycarbonate shells, split-ring mounts, and engraving. Orbit the 3D device, slide Explode to view all 5 internal layers, or test scale in AR Hand View.',
+      'Try shell finishes, mounts and engraving in a simulated model. AR and the circuit view are design references, not calibrated measurements or manufacturing files.',
     icon: Layers,
   },
   {
     step: '04',
-    title: 'Private Save, Flash or Order',
+    title: 'Download or save',
     detail:
-      'Store builds in your Private Cloud Vault (never public unless you opt in), flash directly to ESP32-C3 hardware via USB-C/BLE, or order a pre-flashed keychain.',
+      'Download a PNG or choose how to save or share your design. DIY tools can transfer artwork to a compatible, already-programmed receiver. Physical orders are not open.',
     icon: Cpu,
   },
 ];
@@ -90,7 +90,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                 How Supa Pixel Works
               </h2>
               <p className="text-xs text-zinc-500">
-                4-step end-to-end workflow from pixel art to physical 3D hardware
+                Four steps from your artwork to a digital charm preview
               </p>
             </div>
           </div>
@@ -181,7 +181,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
             <div className="flex items-center gap-2 text-emerald-900 font-semibold text-xs">
               <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span>Your Data Stays Private &amp; Protected</span>
+              <span>What stays on your device</span>
             </div>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-emerald-900/90">
               <li className="flex items-start gap-1.5">
@@ -193,19 +193,19 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
               <li className="flex items-start gap-1.5">
                 <Lock className="w-3.5 h-3.5 mt-0.5 text-emerald-700 shrink-0" />
                 <span>
-                  <strong>Strict Row-Level Isolation:</strong> Database rules lock saved charms, private storage URLs, and order addresses to your signed-in account only.
+                  <strong>Cloud access:</strong> Cloud Vault is intended for your account. Publishing or giving out a share link lets other people see the associated design.
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
                 <Lock className="w-3.5 h-3.5 mt-0.5 text-emerald-700 shrink-0" />
                 <span>
-                  <strong>Memory-Only Session Tokens:</strong> Auth tokens never touch browser <code className="font-mono text-[11px]">localStorage</code>, preventing cross-script token theft.
+                  <strong>Memory-Only Session Tokens:</strong> The app does not write session tokens to browser <code className="font-mono text-[11px]">localStorage</code>; you may need to sign in again after refreshing.
                 </span>
               </li>
               <li className="flex items-start gap-1.5">
                 <Lock className="w-3.5 h-3.5 mt-0.5 text-emerald-700 shrink-0" />
                 <span>
-                  <strong>Zero Raw Image Uploads:</strong> Only your 1-bit pixel bitmap and rendered card leave your device—original photos stay in your browser.
+                  <strong>Zero Raw Image Uploads:</strong> Original artwork is converted locally. A save or share can include the resulting artwork, label or engraving.
                 </span>
               </li>
             </ul>
