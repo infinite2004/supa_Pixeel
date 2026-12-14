@@ -84,6 +84,22 @@ export const ENCLOSURE_FINISHES: Record<EnclosureFinish, FinishStyleMeta> = {
     canvasScrewFill: '#D4AF37',
     isTranslucent: true,
   },
+  'frosted-clear': {
+    id: 'frosted-clear',
+    name: 'Frosted Clear',
+    material: 'Translucent neutral shell study',
+    swatchBg: 'bg-zinc-200 border-zinc-400',
+    shellGradientCss: 'bg-gradient-to-b from-white/90 via-zinc-200/90 to-zinc-400/70 border border-zinc-500/40',
+    ringColorCss: 'ring-zinc-500/40',
+    textColorCss: 'text-zinc-800',
+    accentLabelCss: 'text-zinc-900',
+    screwColorCss: 'bg-zinc-500 ring-zinc-700/60',
+    eyeletBgCss: 'bg-zinc-300 ring-zinc-500/40',
+    canvasStops: ['#F9F9FA', '#DEE0E3', '#A7A9AD'],
+    canvasStroke: 'rgba(63, 63, 70, 0.44)',
+    canvasLabelColor: '#27272A',
+    canvasScrewFill: '#71717A',
+  },
   terracotta: {
     id: 'terracotta',
     name: 'Studio Orange',
@@ -186,17 +202,17 @@ export const BUTTON_ACCENT_META: Record<
 
 export function sanitizeEnclosureDesign(input?: Partial<EnclosureDesign> | null): EnclosureDesign {
   const finish: EnclosureFinish =
-    input?.finish && input.finish in ENCLOSURE_FINISHES ? input.finish : DEFAULT_ENCLOSURE_DESIGN.finish;
+    input?.finish && Object.hasOwn(ENCLOSURE_FINISHES, input.finish) ? input.finish : DEFAULT_ENCLOSURE_DESIGN.finish;
   const silhouette: EnclosureSilhouette =
-    input?.silhouette && input.silhouette in SILHOUETTE_META
+    input?.silhouette && Object.hasOwn(SILHOUETTE_META, input.silhouette)
       ? input.silhouette
       : DEFAULT_ENCLOSURE_DESIGN.silhouette;
   const lanyardMount: EnclosureMount =
-    input?.lanyardMount && input.lanyardMount in MOUNT_META
+    input?.lanyardMount && Object.hasOwn(MOUNT_META, input.lanyardMount)
       ? input.lanyardMount
       : DEFAULT_ENCLOSURE_DESIGN.lanyardMount;
   const buttonAccent: EnclosureButtonAccent =
-    input?.buttonAccent && input.buttonAccent in BUTTON_ACCENT_META
+    input?.buttonAccent && Object.hasOwn(BUTTON_ACCENT_META, input.buttonAccent)
       ? input.buttonAccent
       : DEFAULT_ENCLOSURE_DESIGN.buttonAccent;
 

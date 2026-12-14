@@ -12,6 +12,7 @@ export type EnclosureFinish =
   | 'matte-black'
   | 'brushed-alu'
   | 'clear-dev'
+  | 'frosted-clear'
   | 'terracotta'
   | 'cobalt';
 

@@ -86,6 +86,16 @@ const FINISH_3D_PARAMS: Record<
     engravingColor: '#facc15',
     emissive: 0x051a0f,
   },
+  'frosted-clear': {
+    color: 0xd1d7dd,
+    metalness: 0.03,
+    roughness: 0.45,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.25,
+    transparent: true,
+    opacity: 0.69,
+    engravingColor: '#27272a',
+  },
   terracotta: {
     color: 0xe85a20,
     metalness: 0.22,

@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
-import { ShellEditions, type ShellAppearance } from './ShellEditions';
+import { ShellEditions } from './ShellEditions';
+import { ARTIST_EDITION, type ShellAppearance } from '../utils/shellStudies';
 import { editionImage } from '../utils/editionImage';
 
 const PROCESS = [
@@ -13,8 +14,8 @@ const DETAILS = [
   ['loop', 'Keyring mount'],
 ];
 
-export function EditionArchive({ onDesign, onShellPreview, price, limit }: {
-  onDesign: () => void; onShellPreview: (appearance: ShellAppearance) => void; price: string; limit: number;
+export function EditionArchive({ onDesign, onArtistStarter, onShellPreview, price, limit }: {
+  onDesign: () => void; onArtistStarter: () => void; onShellPreview: (appearance: ShellAppearance) => void; price: string; limit: number;
 }) {
   return (
     <main id="main-content" tabIndex={-1} className="edition-archive edition-frame fm-archive">
@@ -72,6 +73,20 @@ export function EditionArchive({ onDesign, onShellPreview, price, limit }: {
           <li><strong>02 / Build</strong><span>I solder the parts and code how your artwork moves.</span></li>
           <li><strong>03 / Make it yours</strong><span>I engrave your piece and check it by hand.</span></li>
         </ol>
+      </section>
+      <section id="artist-edition" className="grid gap-6 items-center border-b border-zinc-400 py-8 sm:py-12 md:grid-cols-2" aria-labelledby="artist-edition-title">
+        <figure className="min-w-0">
+          <img src={editionImage('artist')} width={880} height={660} alt="Cobalt Artist Edition concept with a silver switch and monochrome pixel artwork" loading="lazy" className="block w-full max-h-[420px] object-contain" />
+          <figcaption className="mt-2 text-xs font-mono uppercase text-zinc-700">Concept render · AE–01</figcaption>
+        </figure>
+        <div>
+          <p className="edition-eyebrow">Separate studio study</p>
+          <h2 id="artist-edition-title" className="mt-4 text-3xl sm:text-5xl font-bold tracking-tight">Artist Edition</h2>
+          <p className="mt-3 max-w-md text-zinc-700">{ARTIST_EDITION.idea}</p>
+          <p className="mt-2 text-sm text-zinc-600">Preview with your art. Not part of the Trace batch or available to order.</p>
+          <button type="button" className="edition-primary fm-primary" onClick={() => onShellPreview(ARTIST_EDITION.appearance)}>Preview Artist Edition <ArrowRight size={22} aria-hidden="true" /></button>
+          <button type="button" onClick={onArtistStarter} className="ml-0 mt-3 block min-h-11 text-sm font-semibold underline underline-offset-4">Try the Paper Steps sample (replaces current art)</button>
+        </div>
       </section>
       <ShellEditions onPreview={onShellPreview} />
     </main>

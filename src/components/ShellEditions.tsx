@@ -1,22 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import type { EnclosureDesign } from '../types/charm';
 import { editionImage } from '../utils/editionImage';
+import { SHELL_STUDIES as STUDIES, type ShellAppearance } from '../utils/shellStudies';
 
 const FAVORITE_KEY = 'supa-pixel-shell-study-v1';
-export type ShellAppearance = Pick<EnclosureDesign, 'finish' | 'silhouette' | 'lanyardMount' | 'buttonAccent' | 'showScrews'>;
-export const TRACE_APPEARANCE: ShellAppearance = { finish: 'clear-dev', silhouette: 'chamfered', lanyardMount: 'top-loop', buttonAccent: 'orange', showScrews: true };
-const STUDIES: ReadonlyArray<{
-  id: string;
-  name: string;
-  status: string;
-  idea: string;
-  image: 'trace' | 'veil' | 'offset';
-  appearance: ShellAppearance;
-}> = [
-  { id: '001', name: 'Trace', image: 'trace', status: 'First batch concept', idea: 'A smoked shell with the hardware left visible.', appearance: TRACE_APPEARANCE },
-  { id: '002', name: 'Veil', image: 'veil', status: 'Future study', idea: 'A translucent shell with a quieter face.', appearance: { finish: 'clear-dev', silhouette: 'pill', lanyardMount: 'corner-eyelet', buttonAccent: 'orange', showScrews: false } },
-  { id: '003', name: 'Offset', image: 'offset', status: 'Future study', idea: 'An off-center clip changes the way it hangs.', appearance: { finish: 'matte-black', silhouette: 'beveled', lanyardMount: 'side-lug', buttonAccent: 'orange', showScrews: true } },
-];
 
 export function ShellEditions({ onPreview }: { onPreview: (appearance: ShellAppearance) => void }) {
   const [favorite, setFavorite] = useState('');

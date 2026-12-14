@@ -19,7 +19,7 @@ interface KeychainHardwareModelProps {
   isPressed?: boolean;
   showKeyring?: boolean;
   onTapKeychain?: () => void;
-  size?: 'compact' | 'bench' | 'ar';
+  size?: 'compact' | 'bench' | 'ar' | 'responsive';
 }
 
 export const KeychainHardwareModel: React.FC<KeychainHardwareModelProps> = ({
@@ -40,7 +40,9 @@ export const KeychainHardwareModel: React.FC<KeychainHardwareModelProps> = ({
   const silhouette = SILHOUETTE_META[enclosure.silhouette];
   const accent = BUTTON_ACCENT_META[enclosure.buttonAccent];
 
+  const fluid = size === 'responsive';
   const canvasSizeClass =
+    fluid ? 'block w-full aspect-[2/1] rounded-[2px]' :
     size === 'compact'
       ? 'block w-[240px] sm:w-[290px] aspect-[2/1] rounded-[2px]'
       : size === 'ar'
@@ -48,7 +50,7 @@ export const KeychainHardwareModel: React.FC<KeychainHardwareModelProps> = ({
         : 'block w-[264px] sm:w-[380px] md:w-[420px] aspect-[2/1] rounded-[2px]';
 
   return (
-    <div className="relative inline-flex flex-col items-center select-none">
+    <div className={`relative inline-flex flex-col items-center select-none ${fluid ? 'w-full max-w-[470px]' : ''}`}>
       {/* Top or Corner Split-Ring */}
       {showKeyring && enclosure.lanyardMount !== 'side-lug' && (
         <div
@@ -78,7 +80,7 @@ export const KeychainHardwareModel: React.FC<KeychainHardwareModelProps> = ({
         </div>
       )}
 
-      <div className="relative flex items-center">
+      <div className={`relative flex items-center ${fluid ? 'w-full min-w-0' : ''}`}>
         {/* Optional Side Split-Ring Mount */}
         {showKeyring && enclosure.lanyardMount === 'side-lug' && (
           <svg
@@ -126,9 +128,9 @@ export const KeychainHardwareModel: React.FC<KeychainHardwareModelProps> = ({
           style={{
             transform: isPressed ? 'translateY(2px) scale(0.988)' : 'translateY(0) scale(1)',
           }}
-          className={`group relative z-10 ${
+          className={`group relative z-10 ${fluid ? 'min-w-0 flex-1 p-3 sm:p-5' : 'p-4 sm:p-5'} ${
             onTapKeychain ? 'cursor-pointer' : ''
-          } ${silhouette.radiusClass} ${finish.shellGradientCss} p-4 sm:p-5 shadow-[0_24px_48px_-14px_rgba(9,9,11,0.42),0_2px_6px_rgba(9,9,11,0.2)] ring-1 ${
+          } ${silhouette.radiusClass} ${finish.shellGradientCss} shadow-[0_24px_48px_-14px_rgba(9,9,11,0.42),0_2px_6px_rgba(9,9,11,0.2)] ring-1 ${
             finish.ringColorCss
           } transition-all duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-600`}
         >

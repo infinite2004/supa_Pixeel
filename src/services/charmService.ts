@@ -39,6 +39,11 @@ interface CloudCharmRow {
   created_at: string;
 }
 
+function restoreCloudEnclosure(row: Pick<CloudCharmRow, 'bitmap_rle' | 'enclosure_spec'>): EnclosureDesign {
+  const decoded = decodeCharmPayload(row.bitmap_rle)?.enclosure;
+  return sanitizeEnclosureDesign(decoded?.finish === 'frosted-clear' ? decoded : row.enclosure_spec ?? decoded);
+}
+
 export async function saveCharmToSupabase(params: {
   buffer: Uint8Array;
   animation: AnimationMode;
@@ -66,6 +71,12 @@ export async function saveCharmToSupabase(params: {
 
   const sanitizedLabel = params.label.trim().slice(0, 28) || 'Supa Pixel';
   const cleanEnclosure = sanitizeEnclosureDesign(params.enclosure ?? DEFAULT_ENCLOSURE_DESIGN);
+  // The deployed save API accepts the original finish enum. Keep the exact
+  // Frosted Clear variant in the versioned artwork payload and send compatible
+  // metadata for the old server; readers below restore the specific finish.
+  const serverEnclosure = cleanEnclosure.finish === 'frosted-clear'
+    ? { ...cleanEnclosure, finish: 'brushed-alu' as const }
+    : cleanEnclosure;
   const cleanUseCase = sanitizeUseCase(params.useCase);
   const isPublic = params.isPublic === true; // Private by default unless explicitly published
   const caption = params.caption?.trim() || null;
@@ -102,7 +113,7 @@ export async function saveCharmToSupabase(params: {
         threshold: Math.max(32, Math.min(224, Math.round(params.threshold))),
         inverted: params.inverted,
         bitmap_rle: bitmapRle,
-        enclosure_spec: cleanEnclosure,
+        enclosure_spec: serverEnclosure,
         use_case: cleanUseCase,
         preview_base64: dataUrl,
         is_public: isPublic,
@@ -131,7 +142,7 @@ export async function saveCharmToSupabase(params: {
   // never turn a completed save into a failed save because signing failed.
   return {
     id: row.id, slug: row.slug, label: row.label, caption: row.caption ?? undefined, animation: row.animation,
-    enclosure: sanitizeEnclosureDesign(row.enclosure_spec), useCase: cleanUseCase,
+    enclosure: cleanEnclosure, useCase: cleanUseCase,
     createdAt: Date.parse(row.created_at), hashData: row.bitmap_rle, previewDataUrl: dataUrl,
     isPublic: row.is_public, previewStoragePath: row.preview_image_path,
     remixCount: row.remix_count ?? 0, source: 'cloud',
@@ -162,14 +173,13 @@ async function attachSignedUrls(
   }
 
   return rows.map((row) => {
-    const decodedEnc = decodeCharmPayload(row.bitmap_rle)?.enclosure;
     return {
       id: row.id,
       slug: row.slug,
       label: row.label,
       caption: row.caption ?? undefined,
       animation: row.animation,
-      enclosure: sanitizeEnclosureDesign(row.enclosure_spec ?? decodedEnc),
+      enclosure: restoreCloudEnclosure(row),
       useCase: sanitizeUseCase(row.use_case),
       createdAt: new Date(row.created_at).getTime(),
       hashData: row.bitmap_rle,
@@ -266,9 +276,7 @@ export async function fetchPublicCharmBySlug(slug: string): Promise<SavedCharm |
     label: data.label,
     caption: data.caption ?? undefined,
     animation: data.animation,
-    enclosure: sanitizeEnclosureDesign(
-      data.enclosure_spec ?? decodeCharmPayload(data.bitmap_rle)?.enclosure
-    ),
+    enclosure: restoreCloudEnclosure(data),
     useCase: sanitizeUseCase(data.use_case),
     createdAt: new Date(data.created_at).getTime(),
     hashData: data.bitmap_rle,

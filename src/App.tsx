@@ -2,7 +2,7 @@ import { applyPixelOverrides, newPixelOverrides, recordPixelChanges } from './ut
 import { formatTraceSketch, traceSketchFileName } from './services/traceFirmware';
 import { FirstBatchRequest } from './components/FirstBatchRequest';
 import { EditionArchive } from './components/EditionArchive';
-import { TRACE_APPEARANCE } from './components/ShellEditions';
+import { TRACE_APPEARANCE, ARTIST_EDITION, getShellStudy } from './utils/shellStudies';
 import { prepareSvgArtwork } from './utils/svgArtwork';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
@@ -37,7 +37,6 @@ import { CloudAuthModal } from './components/CloudAuthModal';
 import { DeliveryCheckoutPanel } from './components/DeliveryCheckoutPanel';
 import { EnclosureDesignerPanel } from './components/EnclosureDesignerPanel';
 import { HardwareSyncModal } from './components/HardwareSyncModal';
-import { Keychain3DStage } from './components/Keychain3DStage';
 import { KeychainHardwareModel } from './components/KeychainHardwareModel';
 import { OledKeychainStage } from './components/OledKeychainStage';
 import { PixelTouchUpPad } from './components/PixelTouchUpPad';
@@ -91,8 +90,7 @@ import {
   estimateOledPowerStats,
   renderPixelBadgeCanvas,
 } from './utils/pixelTextStamp';
-import { renderStarterCharmCanvas, STARTER_CHARMS } from './utils/starterCharms';
-import { playSwitchClick, playWakeChirp } from './utils/tactileAudio';
+import { renderStarterCharmCanvas, STARTER_CHARMS, ARTIST_STARTER } from './utils/starterCharms';
 import { USE_CASE_BLUEPRINTS, USE_CASE_LIST } from './utils/useCaseBlueprints';
 
 const STORAGE_KEY = 'pixel-charm-studio-saved-v1';
@@ -334,7 +332,6 @@ export default function App() {
   const [cloudSaving, setCloudSaving] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [localDataVersion, setLocalDataVersion] = useState(0);
-  const [previewBurstUntil, setPreviewBurstUntil] = useState(0);
   const linkCopiedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -943,15 +940,12 @@ export default function App() {
     setCloudNotice('Cleared local browser previews and order receipts from this device.');
   };
 
-  const handle3dWake = () => {
-    playWakeChirp(true);
-    setPreviewBurstUntil(performance.now() + 1100);
-  };
 
   const mineCharms = cloudUser ? cloudCharms : localCharms;
   const displayedCharms = shelfTab === 'community' ? communityCharms : mineCharms;
   const activePageMeta = STUDIO_PAGES.find((p) => p.id === currentPage);
-  const isTraceShell = (Object.keys(TRACE_APPEARANCE) as (keyof typeof TRACE_APPEARANCE)[]).every(key => enclosure[key] === TRACE_APPEARANCE[key]);
+  const shellStudy = getShellStudy(enclosure);
+  const isTraceShell = shellStudy?.image === 'trace';
   const activeBlueprint = USE_CASE_BLUEPRINTS[activeUseCase];
   const powerStats = useMemo(() => estimateOledPowerStats(buffer), [buffer]);
 
@@ -967,6 +961,7 @@ export default function App() {
                 navigateToPage('archive');
                 requestAnimationFrame(() => document.getElementById('shell-editions')?.scrollIntoView());
               }}>Shell editions</button>}
+            {currentPage === 'archive' && <a href="#artist-edition">Artist Edition</a>}
             <button type="button" aria-current={currentPage === 'gallery' ? 'page' : undefined} onClick={() => navigateToPage('gallery')}>Gallery</button>
           </nav>
           {currentPage === 'archive' ? <span className="edition-index">FIELD MANUAL / VOL. 01</span> :
@@ -976,6 +971,11 @@ export default function App() {
 
       {currentPage === 'archive' ? <EditionArchive
         onDesign={chooseTrace}
+        onArtistStarter={() => {
+          handleSelectStarter(ARTIST_STARTER);
+          setEnclosure(previous => ({ ...previous, ...ARTIST_EDITION.appearance }));
+          navigateToPage('stage', 'bench');
+        }}
         onShellPreview={appearance => {
           setEnclosure(previous => ({ ...previous, ...appearance }));
           navigateToPage('stage', 'bench');
@@ -1000,9 +1000,9 @@ export default function App() {
             {activePageMeta && <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="font-mono text-xs uppercase tracking-wider text-[#99420d]">
-                  Trace / 001 · {currentPage === 'tune' ? 'Fine adjustment' : `Step 0${activePageMeta.stepNum} of 03`}
+                  {currentPage === 'stage' && shellStudy ? `${shellStudy.name} / ${shellStudy.id}` : 'Trace / 001'} · {currentPage === 'tune' ? 'Fine adjustment' : `Step 0${activePageMeta.stepNum} of 03`}
                 </p>
-                <h1 ref={screenTitle} tabIndex={-1} className="fm-studio-title mt-2 text-3xl sm:text-5xl font-bold">{currentPage === 'stage' && !isTraceShell ? 'Preview your shell study' : activePageMeta.heading}</h1>
+                <h1 ref={screenTitle} tabIndex={-1} className="fm-studio-title mt-2 text-3xl sm:text-5xl font-bold">{currentPage === 'stage' && !isTraceShell ? (shellStudy ? `Preview ${shellStudy.name}` : 'Preview your shell study') : activePageMeta.heading}</h1>
                 <p className="mt-2 max-w-2xl text-sm sm:text-base text-zinc-700">{currentPage === 'stage' && !isTraceShell ? 'This shell is a digital study. First-run requests use Trace; your art and engraving will carry over.' : activePageMeta.subheading}</p>
               </div>
               {currentPage === 'character' && <button type="button" onClick={handleResetToDefault} className="min-h-11 inline-flex items-center gap-2 text-sm underline underline-offset-4"><RotateCcw size={14} aria-hidden="true" />Reset design</button>}
@@ -1262,24 +1262,14 @@ export default function App() {
             {/* Right: Live 3D Hardware Preview + Next Page CTA */}
             <section className="lg:col-span-6 studio-dot-mat border border-zinc-200 rounded-2xl overflow-hidden flex flex-col justify-between">
               <div className="flex items-center justify-between text-xs font-mono text-zinc-600 px-6 py-3.5 bg-white border-b border-zinc-200">
-                <span>Live 3D Preview · Drag to Orbit</span>
+                <span>Live artwork preview</span>
                 <span>{ENCLOSURE_FINISHES[enclosure.finish].name} Shell</span>
               </div>
 
-              <Keychain3DStage
-                buffer={buffer}
-                animation={animation}
-                enclosure={enclosure}
-                isPaused={false}
-                osdUntil={0}
-                pulseBurstUntil={previewBurstUntil}
-                onToggleAnimation={() => {
-                  playSwitchClick(true);
-                  setAnimation((prev) => (prev === 'drift' ? 'bounce' : 'drift'));
-                }}
-                onTriggerWake={handle3dWake}
-                compact={true}
-              />
+              <div className="grid place-items-center min-h-[260px] px-4 py-5">
+                  <KeychainHardwareModel buffer={buffer} animation={animation} enclosure={enclosure}
+                    size="responsive" charmLabel={charmLabel} isPaused={true} />
+                </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-zinc-200 bg-white">
                 <button
@@ -1714,7 +1704,7 @@ export default function App() {
                   <p id="trace-engraving-help" className="mt-1 text-xs text-zinc-600">{enclosure.engraving.length}/14 characters</p>
                 </div>
                 <button type="button" onClick={() => navigateToPage('tune')} className="min-h-11 text-sm font-semibold underline underline-offset-4">More artwork controls</button>
-                <button type="button" onClick={() => navigateToPage('save')} className="fm-next min-h-11 w-full bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-700">Next: Send a request</button>
+                <button type="button" onClick={() => { if (!isTraceShell) setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE })); navigateToPage('save'); }} className="fm-next min-h-11 w-full bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-700">{isTraceShell ? 'Next: Send a request' : 'Continue with Trace instead'}</button>
                 <details className="border-t border-zinc-200">
                   <summary>Advanced: motion, shells &amp; circuit</summary>
                   <div className="space-y-3 px-1 pb-2">
@@ -1815,20 +1805,10 @@ export default function App() {
                   </span>
                 </div>
 
-                <Keychain3DStage
-                  buffer={buffer}
-                  animation={animation}
-                  enclosure={LIVE_ORDERS ? enclosure : { ...enclosure, ...TRACE_APPEARANCE }}
-                  isPaused={false}
-                  osdUntil={0}
-                  pulseBurstUntil={previewBurstUntil}
-                  onToggleAnimation={() => {
-                    playSwitchClick(true);
-                    setAnimation((prev) => (prev === 'drift' ? 'bounce' : 'drift'));
-                  }}
-                  onTriggerWake={handle3dWake}
-                  compact={true}
-                />
+                <div className="grid place-items-center min-h-[260px] px-4 py-5">
+                  <KeychainHardwareModel buffer={buffer} animation={animation} enclosure={LIVE_ORDERS ? enclosure : { ...enclosure, ...TRACE_APPEARANCE }}
+                    size="responsive" charmLabel={charmLabel} isPaused={true} />
+                </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-zinc-200 bg-white">
                   <button

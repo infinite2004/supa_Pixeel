@@ -14,6 +14,7 @@ import {
 import { AnimationMode, EnclosureDesign } from '../types/charm';
 import { renderOledMatrixFrame } from '../utils/oledCanvasRenderer';
 import { OLED_HEIGHT, OLED_WIDTH } from '../utils/oledProcessor';
+import { KeychainHardwareModel } from './KeychainHardwareModel';
 
 type CameraPreset = 'hero' | 'front' | 'circuit';
 
@@ -34,25 +35,16 @@ const _pointer = new THREE.Vector2();
 const _camGoal = new THREE.Vector3();
 const _targetGoal = new THREE.Vector3();
 
-function detectSoftwareWebGL(): boolean {
-  if (typeof document === 'undefined') return false;
-  const probe = document.createElement('canvas');
-  const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-  if (!gl) return true;
-  let isSoftware = false;
+function isSoftwareContext(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   try {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (ext) {
-      const rendererName = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
-      isSoftware = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererName);
-    }
-  } catch {
-    isSoftware = false;
-  } finally {
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-  }
-  return isSoftware;
+    return !!ext && /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || ''));
+  } catch { return false; }
 }
+
+const framingFov = (aspect: number) => THREE.MathUtils.radToDeg(
+  2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(22)) * Math.max(1, 1.3 / aspect))
+);
 
 function getPresetPose(preset: CameraPreset): { pos: [number, number, number]; target: [number, number, number] } {
   if (preset === 'front') {
@@ -81,6 +73,7 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
   const [hudCollapsed, setHudCollapsed] = useState(compact);
   const [hoverAction, setHoverAction] = useState<'toggle' | 'wake' | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [firstFrame, setFirstFrame] = useState(false);
 
   // Mutable refs synchronized into WebGL loop without rebuilding renderer
   const stateRef = useRef({
@@ -112,15 +105,16 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
   // Sync enclosure appearance immediately whenever user edits shell material/shape/mount/engraving
   useEffect(() => {
     if (assemblyRef.current) {
-      syncAssemblyWithEnclosure(assemblyRef.current, enclosure);
+      try { syncAssemblyWithEnclosure(assemblyRef.current, enclosure); } catch { setWebglFailed(true); }
     }
   }, [enclosure]);
 
   useEffect(() => {
     const container = mountRef.current;
-    if (!container) return;
+    if (!container || webglFailed) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
+    const stopWork: (() => void)[] = [];
+    const release = () => { for (const dispose of stopWork.reverse()) { try { dispose(); } catch { /* continue cleanup */ } } stopWork.length = 0; };
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -128,8 +122,8 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: false,
+        powerPreference: 'default',
         alpha: false,
       });
     } catch {
@@ -137,6 +131,17 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       return;
     }
 
+    const contextLost = () => setWebglFailed(true);
+    renderer.domElement.addEventListener('webglcontextlost', contextLost);
+    stopWork.push(() => {
+      renderer.domElement.removeEventListener('webglcontextlost', contextLost);
+      renderer.domElement.remove();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    });
+
+    try {
+    const isSoftwareGl = isSoftwareContext(renderer.getContext());
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -158,12 +163,12 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
+    stopWork.push(() => roomEnv.dispose(), () => pmrem.dispose());
     const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    stopWork.push(() => envTarget.dispose());
     scene.environment = envTarget.texture;
-    roomEnv.dispose();
-    pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 60);
+    const camera = new THREE.PerspectiveCamera(framingFov(width / height), width / height, 0.1, 60);
     const initialPose = getPresetPose('hero');
     camera.position.set(...initialPose.pos);
 
@@ -243,6 +248,7 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       const w = Math.max(100, Math.round(entry.contentRect.width));
       const h = Math.max(100, Math.round(entry.contentRect.height));
       camera.aspect = w / h;
+      camera.fov = framingFov(camera.aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     });
@@ -316,6 +322,10 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
     let rafId = 0;
     let timerId = 0;
     let disposed = false;
+    let painted = false;
+    let pendingFence: WebGLSync | null = null;
+    const deadline = window.setTimeout(() => { if (!painted) setWebglFailed(true); }, 2400);
+
 
     const rawGl = isSoftwareGl ? (renderer.getContext() as WebGL2RenderingContext | null) : null;
 
@@ -324,6 +334,8 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       if (rawGl && typeof rawGl.fenceSync === 'function') {
         const sync = rawGl.fenceSync(rawGl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (sync) {
+          pendingFence = sync;
+          const started = performance.now();
           rawGl.flush();
           const poll = () => {
             if (disposed) {
@@ -331,10 +343,14 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
               return;
             }
             const state = rawGl.getSyncParameter(sync, rawGl.SYNC_STATUS);
+            if (state === rawGl.UNSIGNALED && performance.now() - started > 1800) {
+              rawGl.deleteSync(sync); pendingFence = null; setWebglFailed(true); return;
+            }
             if (state === rawGl.UNSIGNALED) {
               timerId = window.setTimeout(poll, 5);
             } else {
               rawGl.deleteSync(sync);
+              pendingFence = null;
               timerId = window.setTimeout(cb, 80);
             }
           };
@@ -428,17 +444,22 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       }
 
       controls.update();
-      renderer.render(scene, camera);
-
+      try {
+        if (renderer.getContext().isContextLost()) { setWebglFailed(true); return; }
+        renderer.render(scene, camera);
+      } catch { setWebglFailed(true); return; }
+      if (!painted) { painted = true; window.clearTimeout(deadline); setFirstFrame(true); }
       scheduleNext(tick);
     };
 
     rafId = requestAnimationFrame(tick);
 
-    return () => {
+    stopWork.push(() => {
       disposed = true;
       cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
+      window.clearTimeout(deadline);
+      if (pendingFence) rawGl?.deleteSync(pendingFence);
       resizeObserver.disconnect();
       controls.removeEventListener('start', cancelPresetGlide);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
@@ -450,14 +471,15 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
       disposeObject3D(assembly.root);
       disposeObject3D(groundGroup);
       oledTexture.dispose();
-      envTarget.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
       assemblyRef.current = null;
-    };
-  }, []);
+    });
+    return release;
+    } catch {
+      release();
+      setWebglFailed(true);
+      return;
+    }
+  }, [webglFailed]);
 
   const handleSelectPreset = (preset: CameraPreset) => {
     setActivePreset(preset);
@@ -469,16 +491,15 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
     }
   };
 
-  if (webglFailed) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-sm text-zinc-600">
-        <p className="font-medium text-zinc-900">3D hardware preview requires WebGL.</p>
-        <p className="text-xs text-zinc-500 mt-1">
-          Switch to Final Circuit or AR Hand View using the tabs above.
-        </p>
-      </div>
-    );
-  }
+  const fallback = (
+    <div className="grid place-items-center min-h-[285px] w-full gap-3 px-4 py-6" aria-label="2D shell preview">
+      <KeychainHardwareModel buffer={buffer} animation={animation} enclosure={enclosure}
+        isPaused={isPaused} size="responsive" onTapKeychain={onToggleAnimation} />
+      <p className="text-sm text-zinc-700" role="status">{webglFailed ? '3D is unavailable. Your live artwork preview still works.' : 'Starting 3D preview…'}</p>
+    </div>
+  );
+
+  if (webglFailed) return fallback;
 
   return (
     <div
@@ -495,6 +516,7 @@ export const Keychain3DStage: React.FC<Keychain3DStageProps> = ({
         } ${hoverAction ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
       />
 
+      {!firstFrame && <div className="absolute inset-0 z-20 grid place-items-center bg-zinc-100">{fallback}</div>}
       {/* Quick Subtle Hint Tag */}
       {hoverAction && (
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-zinc-900 text-white text-[11px] font-mono">

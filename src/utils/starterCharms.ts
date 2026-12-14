@@ -237,3 +237,20 @@ export function renderStarterCharmCanvas(charm: StarterCharm): HTMLCanvasElement
   }
   return canvas;
 }
+
+// Separate, elective Artist Edition companion. Never replace imported art on shell selection.
+export const ARTIST_STARTER: StarterCharm = {
+  id: 'artist-paper-steps', name: 'Paper Steps', subtitle: 'Monochrome geometric study',
+  defaultConversion: 'threshold',
+  draw: (ctx, width, height) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    ctx.scale(width / 128, height / 64);
+    ctx.fillStyle = '#fff';
+    for (const [x, y, w, h] of [[13, 16, 28, 3], [40, 19, 4, 7], [44, 25, 28, 3], [70, 28, 5, 8], [74, 35, 26, 3], [98, 38, 13, 4], [109, 42, 6, 4], [13, 36, 19, 18], [32, 40, 10, 14], [42, 46, 23, 8], [65, 51, 27, 3], [98, 13, 12, 12], [100, 11, 8, 16], [96, 15, 16, 8]]) {
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+  },
+};

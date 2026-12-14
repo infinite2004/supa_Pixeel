@@ -43,6 +43,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   stageMode: controlledStageMode,
   onStageModeChange,
 }) => {
+  const [benchView, setBenchView] = useState<'live' | '3d'>('live');
   const [internalStageMode, setInternalStageMode] = useState<StageMode>('bench');
   const stageMode = controlledStageMode ?? internalStageMode;
   const setStageMode = (next: StageMode) => {
@@ -298,7 +299,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   return (
     <section
       aria-label="Simulated 128 by 64 OLED Keychain Stage"
-      className="studio-dot-mat relative flex flex-col justify-between rounded-2xl border border-zinc-200 overflow-hidden min-h-[560px]"
+      className="studio-dot-mat relative flex flex-col justify-between rounded-2xl border border-zinc-200 overflow-hidden min-h-[390px] sm:min-h-[540px]"
     >
       {/* Top Stage Header & View Switch */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-white border-b border-zinc-200">
@@ -308,17 +309,23 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
           <span>128 × 64</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-lg border border-zinc-200/80">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-100 rounded-lg border border-zinc-200/80">
             <button
               type="button"
-              onClick={() => setStageMode('bench')}
+              onClick={() => { setBenchView('live'); setStageMode('bench'); }}
+              aria-pressed={stageMode === 'bench' && benchView === 'live'}
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                stageMode === 'bench'
+                stageMode === 'bench' && benchView === 'live'
                   ? 'bg-white text-zinc-900 shadow-xs'
                   : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
+              Live preview
+            </button>
+            <button type="button" onClick={() => { setBenchView('3d'); setStageMode('bench'); }}
+              aria-pressed={stageMode === 'bench' && benchView === '3d'}
+              className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${stageMode === 'bench' && benchView === '3d' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'}`}>
               3D Studio
             </button>
             <button
@@ -370,7 +377,13 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
       </div>
 
       {/* Mode 1: Interactive 3D Hardware & Exploded PCB Studio */}
-      {stageMode === 'bench' ? (
+      {stageMode === 'bench' && benchView === 'live' ? (
+        <div className="flex flex-1 min-h-[285px] items-center justify-center px-4 py-7 sm:px-8" aria-label="Live shell and artwork preview">
+          <KeychainHardwareModel buffer={buffer} animation={animation} enclosure={enclosure} charmLabel={charmLabel}
+            size="responsive" isPaused={isPaused} osdUntil={osdUntil} pulseBurstUntil={pulseBurstUntil}
+            isPressed={isPressed} onTapKeychain={handleKeychainTap} />
+        </div>
+      ) : stageMode === 'bench' ? (
         <Keychain3DStage
           buffer={buffer}
           animation={animation}
@@ -680,7 +693,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
           <MousePointerClick className="w-4 h-4 text-orange-600 shrink-0" />
           <span>
             {stageMode === 'bench'
-              ? 'Drag to orbit 3D hardware · Click OLED or SW1 to switch · Slide Explode to reveal PCB'
+              ? (benchView === 'live' ? 'Your live shell and artwork · Tap the display to change motion' : 'Drag to orbit 3D hardware · Click OLED or SW1 to switch · Slide Explode to reveal PCB')
               : stageMode === 'circuit'
                 ? 'Click layers or chips to inspect specs · Tap SW1 or PAD1 to test live OLED signals'
                 : 'Drag or enable Palm Lock · Tap SW1 to switch animation or TOUCH to wake'}
