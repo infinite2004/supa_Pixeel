@@ -1,11 +1,12 @@
-# Edition Archive design QA
+# Supa Pixel Field Manual — release QA
 
-Selected reference: Edition Archive (option 3, Dec 14). The selected design was reviewed, and the Trace, Veil, and Offset imagery is labeled as concept work in the implementation. The design intentionally uses the edition identifier rather than a static date; the original designer and gallery remain available.
+Selected target: Field Manual (option 2). Compared the staged 1348 px browser capture with the selected mockup side by side. The launch, concept caption, handwork/archives, and three-step workflow are present. The initial staged comparison exposed an undersized hero object and an overly tall hero; increased the object scale and tightened the desktop hero ahead of release. The production build must be visually checked again after this adjustment.
 
-Passed: TypeScript; production bundle; existing database tests covering the private no-charge request, duplicate requests, batch limit, and gallery captions.
+Staging functional checks:
+- Keyboard activated “Design your Trace.”
+- The Pocket Bot starter and optional engraving survived the move from artwork to preview to request.
+- The private queue received one synthetic request for the intended design with no payment or reservation, then only that row was removed.
+- All storefront images loaded, with zero horizontal overflow at the observed desktop width.
+- TypeScript, production compilation, and five existing database/cloud regression cases passed.
 
-Not verified: rendered desktop or narrow-viewport correspondence, keyboard flow through the storefront, and browser-to-form behavior on this build. The cloud browser received HTTP 503 from the preview proxy after the development process successfully served the app locally. No production Pages update was made.
-
-Before release: compare the reference and rendered layout at desktop width, test 390 px and 320 px for overflow, verify shell preview and artwork retention, open the existing gallery and share links, and exercise a synthetic Trace request through the production-shaped form. Checkout must stay disabled.
-
-final result: blocked
+Mobile browser verification was not performed in this pass.

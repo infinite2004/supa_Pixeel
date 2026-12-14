@@ -222,3 +222,11 @@ input[type="range"].studio-slider::-moz-range-thumb {
   .fm-strip .edition-kicker br { display:none; }
   .fm-steps button { font-size:.8rem;padding-inline:7px; }
 }
+
+@media (min-width: 901px) {
+  .fm-hero { min-height:clamp(510px,44.8vw,672px); }
+  .fm-render img { transform:scale(1.24); }
+  .fm-screen-label { top:25%; }
+  .fm-copy h1 { margin-bottom:24px; }
+  .fm-terms { font-size:clamp(.82rem,1.2vw,1.1rem); }
+}

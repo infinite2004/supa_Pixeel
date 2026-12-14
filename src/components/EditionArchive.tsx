@@ -24,7 +24,7 @@ export function EditionArchive({ onDesign, onShellPreview, price, limit }: {
           <h1 id="edition-title">Built to carry your art.</h1>
           <p className="fm-intro">You bring the artwork. Abdul designs the circuit, solders it, prints the shell, writes the code, and engraves each charm by hand.</p>
           <button className="edition-primary fm-primary" type="button" onClick={onDesign}>Design your Trace <ArrowRight size={24} aria-hidden="true" /></button>
-          <p className="edition-terms fm-terms">{price} if approved <span aria-hidden="true">·</span> {limit}-piece first run <span aria-hidden="true">·</span> Free request</p>
+          <p className="edition-terms fm-terms">{price.replace(/\.00$/, '')} if approved <span aria-hidden="true">·</span> {limit}-piece first run <span aria-hidden="true">·</span> Free request</p>
         </div>
         <figure className="fm-figure">
           <div className="fm-render">
