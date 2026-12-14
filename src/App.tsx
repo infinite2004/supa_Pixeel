@@ -50,6 +50,8 @@ import {
 } from './services/charmService';
 import {
   clearLocalOrders,
+  FIRST_BATCH_PIECES,
+  UNIT_PRICE_CENTS,
   fetchUserCloudOrders,
   formatUsd,
 } from './services/orderService';
@@ -974,6 +976,10 @@ export default function App() {
 
       {/* Main Standalone Page Container */}
       <main id="top" className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
+        <section aria-label="First custom batch" className="mb-5 rounded-xl border border-zinc-200 bg-white px-4 py-3">
+          <p className="text-sm font-semibold">First custom batch · {formatUsd(UNIT_PRICE_CENTS)} per charm</p>
+          <p className="mt-1 text-sm text-zinc-600">Limited to {FIRST_BATCH_PIECES} pieces, one per customer. Orders aren’t open yet.</p>
+        </section>
         {/* 4-Step Studio Page Stepper Strip */}
         {currentPage !== 'gallery' ? (
           <div className="mb-8 space-y-5">
@@ -2077,7 +2083,7 @@ export default function App() {
               /> : (
                 <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-2">
                   <h2 className="text-base font-semibold">Physical orders aren’t open yet</h2>
-                  <p className="text-sm text-zinc-600">You can still design your charm and download a PNG. This preview does not collect payment or shipping details.</p>
+                  <p className="text-sm text-zinc-600">The first batch is limited to {FIRST_BATCH_PIECES} pieces at {formatUsd(UNIT_PRICE_CENTS)} each. You can still design a charm and download a PNG. No orders or payments are being accepted.</p>
                 </section>
               )}
             </div>

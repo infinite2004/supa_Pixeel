@@ -2,8 +2,9 @@ import { supabase } from '../lib/supabase';
 import { ConfirmedOrder, OrderInput, UseCaseId } from '../types/charm';
 import { DEFAULT_ENCLOSURE_DESIGN, sanitizeEnclosureDesign } from '../utils/enclosurePresets';
 
-export const UNIT_PRICE_CENTS = 2900; // $29.00 per custom OLED keychain
-export const FREE_SHIPPING_THRESHOLD_CENTS = 5000; // Free shipping at $50+
+export const UNIT_PRICE_CENTS = 10000; // $100.00 per custom OLED charm
+export const FIRST_BATCH_PIECES = 20;
+export const FREE_SHIPPING_THRESHOLD_CENTS = 10000; // Legacy checkout component is disabled.
 export const FLAT_SHIPPING_CENTS = 600; // $6.00 standard shipping
 
 const ORDERS_STORAGE_KEY = 'pixel-charm-studio-orders-v1';
@@ -26,6 +27,7 @@ export function formatUsd(cents: number): string {
 }
 
 export async function submitKeychainOrder(input: OrderInput): Promise<ConfirmedOrder> {
+  if (input.quantity !== 1) throw new Error('The first batch is limited to one charm per customer.');
   const { quantity, subtotalCents, shippingCents, totalCents } = calculateOrderTotals(
     input.quantity
   );

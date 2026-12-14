@@ -11,7 +11,7 @@ const resolveMock={name:'mock-supabase',setup(build){
 }};
 const store = new Map();
 globalThis.localStorage = {getItem: k=>store.get(k)??null, setItem:(k,v)=>store.set(k,v)};
-const input={charmLabel:'QA Bot',animation:'drift',bitmapRle:'synthetic',enclosure:{},quantity:2,paymentMethod:'cod',customerName:'Test Person',customerEmail:'qa@example.test',phone:'5550100100',city:'Test City',postalCode:'10001',address:'123 Test Street'};
+const input={charmLabel:'QA Bot',animation:'drift',bitmapRle:'synthetic',enclosure:{},quantity:1,paymentMethod:'cod',customerName:'Test Person',customerEmail:'qa@example.test',phone:'5550100100',city:'Test City',postalCode:'10001',address:'123 Test Street'};
 async function bundle(file,name,enabled){
  await esbuild.build({absWorkingDir:path,entryPoints:[file],outfile:pathModule.join(temp,name+'.cjs'),bundle:true,platform:'node',format:'cjs',plugins:[resolveMock],define:{'import.meta.env.VITE_ENABLE_LIVE_ORDERS': JSON.stringify(enabled)}});
  return require(pathModule.join(temp,name+'.cjs'));
@@ -19,11 +19,12 @@ async function bundle(file,name,enabled){
 (async()=>{
  let inserts=0;
  let dbError={message:'offline'};
- globalThis.__supabase={auth:{getUser: async()=>({data:{user:null},error:{name:'AuthSessionMissingError'}})},from:(table)=>({insert:async(p)=>{assert.equal(table,'orders');assert.equal(p.user_id,null);assert.match(p.order_code,/^SPX-[A-F0-9]{6}$/);assert.equal(p.total_cents,5800);inserts++;return {error:dbError}}})};
+ globalThis.__supabase={auth:{getUser: async()=>({data:{user:null},error:{name:'AuthSessionMissingError'}})},from:(table)=>({insert:async(p)=>{assert.equal(table,'orders');assert.equal(p.user_id,null);assert.match(p.order_code,/^SPX-[A-F0-9]{6}$/);assert.equal(p.total_cents,10000);inserts++;return {error:dbError}}})};
  const off=await bundle('src/services/orderService.ts','px-order-off','false');
  await assert.rejects(off.submitKeychainOrder(input),/not open|aren’t open/);assert.equal(inserts,0);
  const on=await bundle('src/services/orderService.ts','px-order-on','true');
- assert.deepEqual([1,2].map(q=>on.calculateOrderTotals(q).totalCents),[3500,5800]);
+ assert.deepEqual([1,2].map(q=>on.calculateOrderTotals(q).totalCents),[10000,20000]);
+ await assert.rejects(on.submitKeychainOrder({...input,quantity:2}),/one charm/);assert.equal(inserts,0);
  await assert.rejects(on.submitKeychainOrder(input),/could not confirm/);
  assert.equal(inserts,1);assert.equal(store.size,0);
  dbError=null;
