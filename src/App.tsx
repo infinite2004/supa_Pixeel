@@ -1,3 +1,4 @@
+import { FirstBatchRequest } from './components/FirstBatchRequest';
 import { ShellEditions } from './components/ShellEditions';
 import { prepareSvgArtwork } from './utils/svgArtwork';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -979,7 +980,8 @@ export default function App() {
       <main id="top" className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
         <section aria-label="First custom batch" className="mb-5 rounded-xl border border-zinc-200 bg-white px-4 py-3">
           <p className="text-sm font-semibold">First custom batch · {formatUsd(UNIT_PRICE_CENTS)} per charm</p>
-          <p className="mt-1 text-sm text-zinc-600">Limited to {FIRST_BATCH_PIECES} pieces, one per customer. Orders aren’t open yet.</p>
+          <p className="mt-1 text-sm text-zinc-600">Limited to {FIRST_BATCH_PIECES} pieces, one per customer. No-charge requests are reviewed before any orders open.</p>
+          {currentPage !== 'save' && <button type="button" className="mt-1 min-h-11 text-sm font-semibold underline" onClick={() => navigateToPage('save')}>Request a charm</button>}
         </section>
         {currentPage === 'character' && (
           <ShellEditions onPreview={(appearance) => {
@@ -2088,10 +2090,7 @@ export default function App() {
                   if (cloudUser) refreshCloudCharms();
                 }}
               /> : (
-                <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-2">
-                  <h2 className="text-base font-semibold">Physical orders aren’t open yet</h2>
-                  <p className="text-sm text-zinc-600">The first batch is limited to {FIRST_BATCH_PIECES} pieces at {formatUsd(UNIT_PRICE_CENTS)} each. You can still design a charm and download a PNG. No orders or payments are being accepted.</p>
-                </section>
+                <FirstBatchRequest bitmap={buffer} animation={animation} label={charmLabel} enclosure={enclosure} price={formatUsd(UNIT_PRICE_CENTS)} />
               )}
             </div>
           </motion.div>
