@@ -1,3 +1,4 @@
+import { ShellEditions } from './components/ShellEditions';
 import { prepareSvgArtwork } from './utils/svgArtwork';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
@@ -980,6 +981,12 @@ export default function App() {
           <p className="text-sm font-semibold">First custom batch · {formatUsd(UNIT_PRICE_CENTS)} per charm</p>
           <p className="mt-1 text-sm text-zinc-600">Limited to {FIRST_BATCH_PIECES} pieces, one per customer. Orders aren’t open yet.</p>
         </section>
+        {currentPage === 'character' && (
+          <ShellEditions onPreview={(appearance) => {
+            setEnclosure(previous => ({ ...previous, ...appearance }));
+            navigateToPage('stage', 'bench');
+          }} />
+        )}
         {/* 4-Step Studio Page Stepper Strip */}
         {currentPage !== 'gallery' ? (
           <div className="mb-8 space-y-5">
