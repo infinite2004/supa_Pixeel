@@ -88,6 +88,7 @@ import { playSwitchClick, playWakeChirp } from './utils/tactileAudio';
 import { USE_CASE_BLUEPRINTS, USE_CASE_LIST } from './utils/useCaseBlueprints';
 
 const STORAGE_KEY = 'pixel-charm-studio-saved-v1';
+const LIVE_ORDERS = import.meta.env.VITE_ENABLE_LIVE_ORDERS === 'true' && isSupabaseConfigured;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const STUDIO_PAGES: Array<{
@@ -114,7 +115,7 @@ const STUDIO_PAGES: Array<{
   {
     id: 'stage',
     stepNum: 3,
-    label: '3. Shell, Bench & Circuit',
+    label: '3. Shell',
     heading: 'Design your enclosure, test AR & inspect the final circuit',
     subheading:
       'Customize shell material, silhouette, keyring mount, and switch accent while inspecting the wired PCB and AR view.',
@@ -122,10 +123,10 @@ const STUDIO_PAGES: Array<{
   {
     id: 'save',
     stepNum: 4,
-    label: '4. Save & Order',
-    heading: 'Save your charm & order physical delivery',
+    label: '4. Save',
+    heading: 'Save your charm',
     subheading:
-      'Export your 1200 × 900 custom shell PNG, flash over USB-C/BLE, or order a machined keychain.',
+      'Download a PNG of your design or open the tools for a compatible DIY board.',
   },
 ];
 
@@ -526,6 +527,15 @@ export default function App() {
     }
   };
 
+  const handleOpenPngPreview = () => {
+    const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.hash = `charm=${payload}`;
+    setModalPreviewUrl(renderShareablePng(buffer, animation, charmLabel, enclosure));
+    setModalShareUrl(url.toString());
+    setModalOpen(true);
+  };
+
   const handleSaveShareablePreview = async () => {
     const previewUrl = renderShareablePng(buffer, animation, charmLabel, enclosure);
     const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
@@ -556,7 +566,7 @@ export default function App() {
           }
         }
       } catch (err) {
-        setCloudNotice(err instanceof Error ? err.message : 'Saved locally; cloud sync failed.');
+        setCloudNotice(err instanceof Error ? err.message : 'Cloud save failed. You can still download your preview.');
       } finally {
         setCloudSaving(false);
       }
@@ -585,21 +595,11 @@ export default function App() {
   const handleCopyShareLink = async () => {
     const payload = encodeCharmPayload(buffer, animation, charmLabel, enclosure);
     const url = `${window.location.origin}${window.location.pathname}#charm=${payload}`;
-    window.history.replaceState(null, '', `${window.location.pathname}#charm=${payload}`);
-
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      try {
-        const input = document.createElement('input');
-        input.value = url;
-        document.body.appendChild(input);
-        input.select();
-        document.execCommand('copy');
-        document.body.removeChild(input);
-      } catch {
-        // ignore clipboard denial
-      }
+      handleOpenPngPreview();
+      return;
     }
     setLinkCopied(true);
     if (linkCopiedTimerRef.current !== null) window.clearTimeout(linkCopiedTimerRef.current);
@@ -759,6 +759,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
+              aria-label="How It Works"
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <BookOpen className="w-4 h-4 text-orange-600" />
@@ -767,13 +768,12 @@ export default function App() {
 
             <button
               type="button"
-              onClick={handleSaveShareablePreview}
-              disabled={cloudSaving}
+              onClick={handleOpenPngPreview}
               className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-zinc-900 hover:bg-orange-600 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
             >
               {cloudUser && !saveAsPublic ? <Lock className="w-3.5 h-3.5" /> : <Share2 className="w-4 h-4" />}
               <span>
-                {cloudSaving ? 'Saving...' : cloudUser && !saveAsPublic ? 'Save Private' : 'Save Preview'}
+                Preview PNG
               </span>
             </button>
           </div>
@@ -786,7 +786,7 @@ export default function App() {
         {currentPage !== 'gallery' ? (
           <div className="mb-8 space-y-5">
             <div className="bg-white border border-zinc-200 rounded-2xl p-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 basis-full sm:basis-0 sm:flex-1 min-w-0">
                 {STUDIO_PAGES.map((page) => {
                   const isActive = currentPage === page.id;
                   const isDone = currentStepIndex > page.stepNum;
@@ -795,7 +795,8 @@ export default function App() {
                       key={page.id}
                       type="button"
                       onClick={() => navigateToPage(page.id)}
-                      className={`px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-colors cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap ${
+                      aria-current={isActive ? 'step' : undefined}
+                      className={`px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-colors cursor-pointer flex items-center justify-between gap-1 min-h-11 ${
                         isActive
                           ? 'bg-zinc-900 text-white'
                           : isDone
@@ -803,7 +804,7 @@ export default function App() {
                             : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
                       }`}
                     >
-                      <span className="truncate">{page.label}</span>
+                      <span>{page.label}</span>
                       {isDone && !isActive && (
                         <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       )}
@@ -900,57 +901,6 @@ export default function App() {
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-6"
           >
-            {/* End-to-End Use-Case Blueprints Strip */}
-            <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold text-zinc-900">
-                    1. Choose an End-to-End Build Workflow
-                  </h2>
-                  <p className="text-xs text-zinc-500">
-                    Each preset configures matching art, OLED dithering, CNC case geometry, mount &amp; delivery path.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setGuideOpen(true)}
-                  className="text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer"
-                >
-                  Compare all 4 workflows →
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {USE_CASE_LIST.map((uc) => {
-                  const selected = activeUseCase === uc.id;
-                  return (
-                    <button
-                      key={uc.id}
-                      type="button"
-                      onClick={() => applyUseCaseBlueprint(uc.id)}
-                      className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
-                        selected
-                          ? 'border-zinc-900 bg-zinc-900 text-white'
-                          : 'border-zinc-200 bg-zinc-50/60 text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold">{uc.title}</span>
-                        {selected && <Check className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
-                      </div>
-                      <p
-                        className={`text-[11px] mt-1 ${
-                          selected ? 'text-zinc-300' : 'text-zinc-500'
-                        }`}
-                      >
-                        {uc.tagline}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               <section className="lg:col-span-6 bg-white border border-zinc-200 rounded-2xl p-6 space-y-5 flex flex-col justify-between">
                 <div className="space-y-5">
@@ -1217,6 +1167,58 @@ export default function App() {
               </div>
             </section>
             </div>
+            {/* End-to-End Use-Case Blueprints Strip */}
+            <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-900">
+                    Choose a build preset (optional)
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Presets replace your current artwork and shell settings with a matching example.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  className="text-xs font-medium text-orange-600 hover:text-orange-700 cursor-pointer"
+                >
+                  Compare all 4 workflows →
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {USE_CASE_LIST.map((uc) => {
+                  const selected = activeUseCase === uc.id;
+                  return (
+                    <button
+                      key={uc.id}
+                      type="button"
+                      onClick={() => applyUseCaseBlueprint(uc.id)}
+                      aria-pressed={selected}
+                      className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                        selected
+                          ? 'border-zinc-900 bg-zinc-900 text-white'
+                          : 'border-zinc-200 bg-zinc-50/60 text-zinc-900 hover:border-zinc-300 hover:bg-zinc-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">{uc.title}</span>
+                        {selected && <Check className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
+                      </div>
+                      <p
+                        className={`text-[11px] mt-1 ${
+                          selected ? 'text-zinc-300' : 'text-zinc-500'
+                        }`}
+                      >
+                        {uc.tagline}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
           </motion.div>
         )}
 
@@ -1254,7 +1256,7 @@ export default function App() {
                 <div className="inline-flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-xl bg-white border border-zinc-200 text-[11px] font-mono text-zinc-700">
                   <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
                     <BatteryCharging className="w-3.5 h-3.5" />
-                    <span>~{powerStats.estimatedHours}h LiPo runtime</span>
+                    <span>Estimated runtime: ~{powerStats.estimatedHours} h</span>
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{powerStats.litPercent}% pixels lit</span>
@@ -1625,7 +1627,7 @@ export default function App() {
                 onClick={() => navigateToPage('save')}
                 className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-orange-600 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span>Next: Save &amp; Order Keychain</span>
+                <span>Next: Save Your Charm</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -1693,7 +1695,7 @@ export default function App() {
               <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-zinc-900">
-                    Vault Save, Export &amp; DIY Flash
+                    Download, Save &amp; DIY Tools
                   </h2>
                   <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-700">
                     <Lock className="w-3 h-3" />
@@ -1733,6 +1735,15 @@ export default function App() {
 
                 <button
                   type="button"
+                  onClick={handleOpenPngPreview}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-white bg-zinc-900 hover:bg-orange-600 rounded-xl cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  Preview &amp; download PNG
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleSaveShareablePreview}
                   disabled={cloudSaving}
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-white bg-zinc-900 hover:bg-orange-600 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
@@ -1743,9 +1754,9 @@ export default function App() {
                       ? 'Saving...'
                       : cloudUser
                         ? saveAsPublic
-                          ? 'Publish & Export 1200 × 900 PNG'
-                          : 'Save Privately & Export PNG'
-                        : 'Save Preview 1200 × 900 PNG'}
+                          ? 'Publish to Gallery'
+                          : 'Save Privately'
+                        : 'Save Preview on This Device'}
                   </span>
                 </button>
 
@@ -1795,7 +1806,7 @@ export default function App() {
                       <Cloud className="w-3.5 h-3.5 text-orange-600" />
                       <span>
                         {isSupabaseConfigured
-                          ? 'Sign in for Private Cloud Vault & Order Tracking'
+                          ? 'Sign in for Private Cloud Vault'
                           : 'Connect Supabase for Private Cloud Sync'}
                       </span>
                     </span>
@@ -1837,7 +1848,7 @@ export default function App() {
                             {ord.orderCode} · {ord.charmLabel}
                           </div>
                           <div className="text-[11px] text-zinc-500 truncate">
-                            {ord.city}, {ord.postalCode} · ×{ord.quantity}
+                            ×{ord.quantity}
                           </div>
                         </div>
                         <span className="font-mono font-medium text-zinc-900 shrink-0">
@@ -1852,7 +1863,7 @@ export default function App() {
 
             {/* Right Column: Physical Keychain Delivery Checkout */}
             <div className="lg:col-span-7">
-              <DeliveryCheckoutPanel
+              {LIVE_ORDERS ? <DeliveryCheckoutPanel
                 buffer={buffer}
                 animation={animation}
                 charmLabel={charmLabel}
@@ -1865,7 +1876,12 @@ export default function App() {
                 onOrderConfirmed={() => {
                   if (cloudUser) refreshCloudCharms();
                 }}
-              />
+              /> : (
+                <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-2">
+                  <h2 className="text-base font-semibold">Physical orders aren’t open yet</h2>
+                  <p className="text-sm text-zinc-600">You can still design your charm and download a PNG. This preview does not collect payment or shipping details.</p>
+                </section>
+              )}
             </div>
           </motion.div>
         )}
@@ -2090,7 +2106,7 @@ export default function App() {
               onClick={() => navigateToPage('save')}
               className="hover:text-zinc-900 transition-colors cursor-pointer"
             >
-              Order Keychain
+              Save Your Charm
             </button>
             <button
               type="button"

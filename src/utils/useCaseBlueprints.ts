@@ -66,10 +66,10 @@ export const USE_CASE_BLUEPRINTS: Record<UseCaseId, UseCaseBlueprint> = {
       style: 'pet-tag',
     },
     stepGuidance: {
-      character: 'Upload a pet photo or stamp a scannable contact tag with the Badge Maker.',
-      tune: 'Keep lit pixels under 35% for 20+ hours of collar/bag runtime between USB-C charges.',
+      character: 'Upload a pet photo or design a readable contact tag with the Badge Maker.',
+      tune: 'Fewer lit pixels generally use less power. Runtime is an estimate, not a tested battery rating.',
       stage: 'Test the top steel split-ring in 3D Studio and check sizing in AR Hand View.',
-      save: 'Save privately to your vault or order a weather-sealed Studio Orange keychain delivered pre-flashed.',
+      save: 'Download a PNG or save the design privately to your vault.',
     },
   },
   'desk-pet': {
@@ -109,7 +109,7 @@ export const USE_CASE_BLUEPRINTS: Record<UseCaseId, UseCaseBlueprint> = {
       character: 'Pick Pocket Bot, upload a pixel sprite, or generate a desk status nameplate.',
       tune: 'Choose Bounce & Wave with sharp 1-bit threshold so edges pop cleanly on machined silver.',
       stage: 'Inspect the Chamfered CNC aluminum angle and press Brass SW1 in 3D to switch modes.',
-      save: 'Plug in USB-C to flash straight from your browser or order a machined Brushed Silver dock unit.',
+      save: 'Save a PNG or open the DIY tools for a compatible USB-C board.',
     },
   },
   'smart-badge': {
@@ -149,7 +149,7 @@ export const USE_CASE_BLUEPRINTS: Record<UseCaseId, UseCaseBlueprint> = {
       character: 'Use the Badge Maker to stamp your handle & role cleanly, or dither your avatar.',
       tune: 'Use Photo Dither or Paint pixels to make your handle ultra-readable across a room.',
       stage: 'Set Side Strap mount for lanyards and test real palm scale in AR Hand View.',
-      save: 'Keep drafts private or publish a remixable badge link, and order team lanyard kits.',
+      save: 'Keep drafts private or intentionally share a remixable badge link.',
     },
   },
   'dev-kit': {
