@@ -15,6 +15,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
   const [tool, setTool] = useState<'draw' | 'erase'>('draw');
   const [brushSize, setBrushSize] = useState<1 | 2>(1);
   const [hoverCoord, setHoverCoord] = useState<{ x: number; y: number } | null>(null);
+  const [keyCoord, setKeyCoord] = useState({x: 0, y: 0});
   const [undoStack, setUndoStack] = useState<Uint8Array[]>([]);
 
   const isDrawingRef = useRef(false);
@@ -47,7 +48,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
     ctx.stroke();
 
     // Lit pixels
-    ctx.fillStyle = '#9FF3FF';
+    ctx.fillStyle = '#ffffff';
     for (let y = 0; y < OLED_HEIGHT; y++) {
       for (let x = 0; x < OLED_WIDTH; x++) {
         if (buffer[y * OLED_WIDTH + x]) {
@@ -55,7 +56,11 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
         }
       }
     }
-  }, [buffer]);
+    if (hoverCoord) {
+      ctx.strokeStyle = '#d89962';
+      ctx.strokeRect(hoverCoord.x * SCALE + 0.5, hoverCoord.y * SCALE + 0.5, SCALE - 1, SCALE - 1);
+    }
+  }, [buffer, hoverCoord]);
 
   const getPixelCoord = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -142,16 +147,38 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
     lastCoordRef.current = null;
   };
 
+  const handleGridKey = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+    const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const delta = arrows[event.key];
+    if (delta) {
+      event.preventDefault();
+      const next = { x: Math.max(0, Math.min(OLED_WIDTH - 1, keyCoord.x + delta[0])), y: Math.max(0, Math.min(OLED_HEIGHT - 1, keyCoord.y + delta[1])) };
+      setKeyCoord(next);
+      setHoverCoord(next);
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      const old = workingBufferRef.current;
+      const next = old.slice();
+      paintLine(next, keyCoord.x, keyCoord.y, keyCoord.x, keyCoord.y, tool === 'draw' ? 1 : 0);
+      setUndoStack(prev => [old.slice(), ...prev].slice(0, 20));
+      workingBufferRef.current = next;
+      onChangeBuffer(next);
+    }
+  };
+
   const handleUndo = () => {
     if (undoStack.length === 0) return;
     const [latest, ...rest] = undoStack;
     setUndoStack(rest);
+    workingBufferRef.current = latest;
     onChangeBuffer(latest);
   };
 
   const handleClear = () => {
     setUndoStack((prev) => [new Uint8Array(workingBufferRef.current), ...prev].slice(0, 20));
-    onChangeBuffer(new Uint8Array(OLED_WIDTH * OLED_HEIGHT));
+    const next = new Uint8Array(OLED_WIDTH * OLED_HEIGHT);
+    workingBufferRef.current = next;
+    onChangeBuffer(next);
   };
 
   return (
@@ -161,6 +188,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
           <button
             type="button"
             onClick={() => setTool('draw')}
+            aria-pressed={tool === 'draw'}
             className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
               tool === 'draw' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
             }`}
@@ -171,6 +199,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
           <button
             type="button"
             onClick={() => setTool('erase')}
+            aria-pressed={tool === 'erase'}
             className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
               tool === 'erase' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-600'
             }`}
@@ -187,6 +216,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
                 key={sz}
                 type="button"
                 onClick={() => setBrushSize(sz)}
+                aria-pressed={brushSize === sz}
                 className={`px-2 py-0.5 text-[11px] font-mono rounded transition-colors cursor-pointer ${
                   brushSize === sz ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500'
                 }`}
@@ -200,6 +230,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
             type="button"
             onClick={handleUndo}
             disabled={undoStack.length === 0}
+            aria-label="Undo last stroke"
             title="Undo last stroke"
             className="p-1.5 rounded-lg border border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
@@ -209,6 +240,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
           <button
             type="button"
             onClick={handleClear}
+            aria-label="Clear all pixels"
             title="Clear all pixels"
             className="p-1.5 rounded-lg border border-zinc-200 text-zinc-600 hover:text-red-600 hover:bg-red-50 cursor-pointer"
           >
@@ -222,6 +254,11 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
           ref={canvasRef}
           width={OLED_WIDTH * 4}
           height={OLED_HEIGHT * 4}
+          tabIndex={0}
+          onFocus={() => setHoverCoord(keyCoord)}
+          onBlur={() => setHoverCoord(null)}
+          onKeyDown={handleGridKey}
+          aria-label="Pixel grid. Arrow keys move; Space or Enter uses the selected drawing tool."
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -235,7 +272,7 @@ export const PixelTouchUpPad: React.FC<PixelTouchUpPadProps> = ({
       </div>
 
       <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-zinc-500">
-        <span>Click or drag to touch up 128 × 64 pixels</span>
+        <span>Draw or erase · arrow keys and Space also work</span>
         <span>
           {hoverCoord
             ? `X:${String(hoverCoord.x).padStart(3, '0')} Y:${String(hoverCoord.y).padStart(2, '0')}`

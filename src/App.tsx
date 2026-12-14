@@ -1,3 +1,5 @@
+import { applyPixelOverrides, newPixelOverrides, recordPixelChanges } from './utils/monochromeEdits';
+import { formatTraceSketch, traceSketchFileName } from './services/traceFirmware';
 import { FirstBatchRequest } from './components/FirstBatchRequest';
 import { EditionArchive } from './components/EditionArchive';
 import { TRACE_APPEARANCE } from './components/ShellEditions';
@@ -264,6 +266,32 @@ export default function App() {
   );
 
   const [buffer, setBuffer] = useState<Uint8Array>(() => new Uint8Array(OLED_WIDTH * OLED_HEIGHT));
+  const convertedBitmap = useRef<Uint8Array>(new Uint8Array(OLED_WIDTH * OLED_HEIGHT));
+  const drawnPixels = useRef(newPixelOverrides(OLED_WIDTH * OLED_HEIGHT));
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [submittedDesign, setSubmittedDesign] = useState<Pick<SavedCharm, 'label' | 'animation'> & { buffer: Uint8Array } | null>(null);
+  const replaceBitmap = useCallback((next: Uint8Array) => {
+    convertedBitmap.current = next;
+    drawnPixels.current = newPixelOverrides(next.length);
+    setBuffer(next);
+    setEditorRevision(old => old + 1);
+  }, []);
+  const editBitmap = (next: Uint8Array) => {
+    recordPixelChanges(convertedBitmap.current, drawnPixels.current, next);
+    setBuffer(next);
+  };
+  const downloadSubmittedSketch = () => {
+    if (!submittedDesign) return;
+    const source = formatTraceSketch(submittedDesign.buffer, submittedDesign.animation);
+    const url = URL.createObjectURL(new Blob([source], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = traceSketchFileName(submittedDesign.label);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  };
   const [isDragging, setIsDragging] = useState(false);
   const uploadGeneration = useRef(0);
   const latestUploadOptions = useRef(options);
@@ -351,6 +379,7 @@ export default function App() {
   }, [currentPage]);
 
   const chooseTrace = () => {
+    setSubmittedDesign(null);
     setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
     navigateToPage('character');
   };
@@ -420,7 +449,9 @@ export default function App() {
   const reprocessCurrentSource = useCallback((nextOptions: ProcessingOptions) => {
     if (!sourceMediaRef.current) return;
     const nextBuf = imageToOledBuffer(sourceMediaRef.current, nextOptions);
-    setBuffer(nextBuf);
+    convertedBitmap.current = nextBuf;
+    setBuffer(applyPixelOverrides(nextBuf, drawnPixels.current));
+    setEditorRevision(old => old + 1);
   }, []);
 
   useEffect(() => {
@@ -437,7 +468,7 @@ export default function App() {
         if (unchanged() && cloudCharm) {
           const decoded = decodeCharmPayload(cloudCharm.hashData);
           if (decoded) {
-            setBuffer(decoded.buffer);
+            replaceBitmap(decoded.buffer);
             setAnimation(cloudCharm.animation);
             setCharmLabel(cloudCharm.label);
             setEnclosure(cloudCharm.enclosure ?? decoded.enclosure);
@@ -457,7 +488,8 @@ export default function App() {
         const payload = hash.slice('#charm='.length);
         const decoded = decodeCharmPayload(payload);
         if (unchanged() && decoded) {
-          setBuffer(decoded.buffer);
+          setSubmittedDesign({ label: decoded.label, animation: decoded.animation, buffer: decoded.buffer.slice() });
+          replaceBitmap(decoded.buffer);
           setAnimation(decoded.animation);
           setCharmLabel(decoded.label);
           setEnclosure(decoded.enclosure);
@@ -485,7 +517,7 @@ export default function App() {
         contrast: 100,
       };
       setOptions(initialOptions);
-      setBuffer(imageToOledBuffer(canvas, initialOptions));
+      replaceBitmap(imageToOledBuffer(canvas, initialOptions));
     };
 
     void hydrate().catch(() => {
@@ -494,9 +526,10 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [replaceBitmap]);
 
   const handleSelectStarter = (charm: StarterCharm) => {
+    setSubmittedDesign(null);
     uploadGeneration.current++;
     setUploadError(null);
     setActivePresetId(charm.id);
@@ -515,7 +548,7 @@ export default function App() {
       contrast: 100,
     };
     setOptions(nextOptions);
-    setBuffer(imageToOledBuffer(canvas, nextOptions));
+    replaceBitmap(imageToOledBuffer(canvas, nextOptions));
   };
 
   const processUploadedFile = async (file: File) => {
@@ -546,11 +579,12 @@ export default function App() {
       }
       const nextBuf = imageToOledBuffer(img, latestUploadOptions.current);
       sourceMediaRef.current = img;
+      setSubmittedDesign(null);
       setActivePresetId(null);
       setUploadedFileName(file.name);
       const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 28);
       setCharmLabel(cleanName || 'Custom Upload');
-      setBuffer(nextBuf);
+      replaceBitmap(nextBuf);
       setEditorTab('convert');
     } catch (error) {
       if (generation === uploadGeneration.current) setUploadError(error instanceof Error ? error.message : 'Unable to import this image.');
@@ -581,11 +615,12 @@ export default function App() {
     if (sourceMediaRef.current) {
       reprocessCurrentSource(next);
     } else if (key === 'invert') {
-      setBuffer((prev) => prev.map((v) => (v ? 0 : 1)));
+      replaceBitmap(buffer.map(v => v ? 0 : 1));
     }
   };
 
   const applyUseCaseBlueprint = (useCaseId: UseCaseId) => {
+    setSubmittedDesign(null);
     uploadGeneration.current++;
     const bp = USE_CASE_BLUEPRINTS[useCaseId];
     setActiveUseCase(useCaseId);
@@ -613,7 +648,7 @@ export default function App() {
     setSourceInputMode(useCaseId === 'smart-badge' ? 'badge' : 'artwork');
     const nextOpts = { ...bp.processing };
     setOptions(nextOpts);
-    setBuffer(imageToOledBuffer(canvas, nextOpts));
+    replaceBitmap(imageToOledBuffer(canvas, nextOpts));
   };
 
   const applyPixelBadgeStamp = (
@@ -623,6 +658,7 @@ export default function App() {
   ) => {
     setUploadError(null);
     setActivePresetId(null);
+    setSubmittedDesign(null);
     setUploadedFileName('Badge Stamp');
     const canvas = renderPixelBadgeCanvas({ headline, subtitle, style });
     sourceMediaRef.current = canvas;
@@ -636,7 +672,7 @@ export default function App() {
       contrast: 125,
     };
     setOptions(nextOptions);
-    setBuffer(imageToOledBuffer(canvas, nextOptions));
+    replaceBitmap(imageToOledBuffer(canvas, nextOptions));
     if (headline.trim()) {
       setCharmLabel(headline.trim().slice(0, 28));
     }
@@ -812,11 +848,12 @@ export default function App() {
   };
 
   const handleLoadSaved = (saved: SavedCharm) => {
+    setSubmittedDesign(null);
     setSharedPostCaption('');
     uploadGeneration.current++;
     const decoded = decodeCharmPayload(saved.hashData);
     if (!decoded) return;
-    setBuffer(decoded.buffer);
+    replaceBitmap(decoded.buffer);
     setAnimation(saved.animation);
     setEnclosure(saved.enclosure ?? decoded.enclosure);
     if (saved.useCase) setActiveUseCase(saved.useCase);
@@ -1416,7 +1453,7 @@ export default function App() {
               </div>
 
               {editorTab === 'paint' ? (
-                <PixelTouchUpPad buffer={buffer} onChangeBuffer={setBuffer} />
+                <PixelTouchUpPad key={editorRevision} buffer={buffer} onChangeBuffer={editBitmap} />
               ) : (
                 <div className="space-y-5">
                   {/* 1-Click Tuning Presets */}
@@ -1632,7 +1669,7 @@ export default function App() {
             )}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Interactive Bench / AR / Final Wired Circuit Stage (8 cols) */}
-              <div className="lg:col-span-8">
+              <div className="lg:col-span-7">
                 <OledKeychainStage
                   buffer={buffer}
                   animation={animation}
@@ -1647,7 +1684,27 @@ export default function App() {
               </div>
 
               {/* Right Sidebar: Animation + End-to-End Enclosure Designer (4 cols) */}
-              <aside className="lg:col-span-4 bg-white border border-zinc-200 rounded-2xl p-5 space-y-5">
+              <aside className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-5 space-y-5">
+                {submittedDesign && (
+                  <section aria-label="Maker export" className="space-y-2 border-b border-zinc-300 pb-4">
+                    <h2 className="font-semibold">Maker export</h2>
+                    <p className="text-sm text-zinc-700">Download the original saved artwork and motion preset for a 128 × 64 I²C SSD1306. Edits here won’t change this export. This is Arduino source, not a precompiled binary.</p>
+                    <button type="button" onClick={downloadSubmittedSketch} className="fm-next min-h-11 bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700">Download ESP32 sketch (.ino)</button>
+                  </section>
+                )}
+                <section aria-labelledby="trace-edit-art" className="space-y-3 border-b border-zinc-200 pb-5">
+                  <h2 id="trace-edit-art" className="font-semibold">Edit artwork</h2>
+                  <div className="flex justify-between gap-2">
+                    <label htmlFor="trace-contrast" className="text-sm font-medium">Contrast</label>
+                    <output htmlFor="trace-contrast" className="font-mono text-sm">{options.contrast ?? 100}%</output>
+                  </div>
+                  <input id="trace-contrast" type="range" min={50} max={200} step={5}
+                    value={options.contrast ?? 100} onChange={e => updateOption('contrast', Number(e.target.value))}
+                    disabled={!sourceMediaRef.current} className="w-full min-h-8 accent-zinc-900"
+                    aria-describedby="trace-contrast-help" />
+                  <p id="trace-contrast-help" className="text-xs text-zinc-600">{sourceMediaRef.current ? 'Adjust the image, then draw or erase individual pixels below. Contrast changes keep your pixel edits.' : 'This saved design is already monochrome. You can edit its pixels; contrast needs the original image.'}</p>
+                  <PixelTouchUpPad key={editorRevision} buffer={buffer} onChangeBuffer={editBitmap} />
+                </section>
                 <div>
                   <label htmlFor="trace-engraving" className="block text-sm font-semibold">Engraving (optional)</label>
                   <input id="trace-engraving" maxLength={14} value={enclosure.engraving}
@@ -1656,7 +1713,7 @@ export default function App() {
                     className="mt-2 min-h-11 w-full border border-zinc-300 px-3 text-base font-mono" />
                   <p id="trace-engraving-help" className="mt-1 text-xs text-zinc-600">{enclosure.engraving.length}/14 characters</p>
                 </div>
-                <button type="button" onClick={() => navigateToPage('tune')} className="min-h-11 text-sm font-semibold underline underline-offset-4">Adjust artwork</button>
+                <button type="button" onClick={() => navigateToPage('tune')} className="min-h-11 text-sm font-semibold underline underline-offset-4">More artwork controls</button>
                 <button type="button" onClick={() => navigateToPage('save')} className="fm-next min-h-11 w-full bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-700">Next: Send a request</button>
                 <details className="border-t border-zinc-200">
                   <summary>Advanced: motion, shells &amp; circuit</summary>
