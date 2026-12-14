@@ -1,6 +1,0 @@
-{
-  "name": "Pixel Charm Studio",
-  "description": "Design and tune artwork for a simulated 128×64 OLED charm, preview shell and animation choices, and export a PNG. Physical orders are not open.",
-  "requestFramePermissions": ["camera"],
-  "majorCapabilities": []
-}
