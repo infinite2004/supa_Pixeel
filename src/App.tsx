@@ -1,5 +1,6 @@
 import { FirstBatchRequest } from './components/FirstBatchRequest';
-import { ShellEditions } from './components/ShellEditions';
+import { EditionArchive } from './components/EditionArchive';
+import { TRACE_APPEARANCE } from './components/ShellEditions';
 import { prepareSvgArtwork } from './utils/svgArtwork';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
@@ -227,7 +228,10 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sourceMediaRef = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
 
-  const [currentPage, setCurrentPage] = useState<StudioPage>('character');
+  const [currentPage, setCurrentPage] = useState<StudioPage | 'archive'>('archive');
+  const requestIntent = useRef(false);
+  const screenTitle = useRef<HTMLHeadingElement | null>(null);
+  const focusScreen = useRef(false);
   const [stageMode, setStageMode] = useState<StageMode>('bench');
 
   const [activePresetId, setActivePresetId] = useState<string | null>(STARTER_CHARMS[0].id);
@@ -333,13 +337,34 @@ export default function App() {
     }
   }, [localCharms]);
 
-  const navigateToPage = useCallback((page: StudioPage, nextStageMode?: StageMode) => {
+  const navigateToPage = useCallback((page: StudioPage | 'archive', nextStageMode?: StageMode) => {
     if (nextStageMode) {
       setStageMode(nextStageMode);
     }
+    focusScreen.current = true;
     setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
+
+  useEffect(() => {
+    if (!focusScreen.current) return;
+    focusScreen.current = false;
+    const target = requestIntent.current && currentPage === 'save' ? document.getElementById('trace-request') : screenTitle.current ?? document.getElementById('main-content');
+    requestIntent.current = false;
+    target?.focus({ preventScroll: true });
+    if (target?.id === 'trace-request') target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [currentPage]);
+
+  const chooseTrace = () => {
+    setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
+    navigateToPage('character');
+  };
+
+  const requestTrace = () => {
+    setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
+    requestIntent.current = true;
+    navigateToPage('save');
+  };
 
   const cloudReadGeneration = useRef(0);
   const galleryReadGeneration = useRef(0);
@@ -905,90 +930,35 @@ export default function App() {
   const powerStats = useMemo(() => estimateOledPowerStats(buffer), [buffer]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-zinc-100 text-zinc-900">
-      {/* Three-Zone Top Bar */}
-      <header className="sticky top-0 z-30 bg-white border-b border-zinc-200">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => navigateToPage('character')}
-            className="text-lg font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 cursor-pointer hover:text-orange-600 transition-colors"
-          >
-            Supa Pixel
-          </button>
-
-          <nav
-            aria-label="Studio pages"
-            className="hidden lg:flex items-center gap-5 text-sm font-medium"
-          >
-            {STUDIO_PAGES.map((page) => {
-              const active = currentPage === page.id;
-              return (
-                <button
-                  key={page.id}
-                  type="button"
-                  onClick={() => navigateToPage(page.id)}
-                  className={`py-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 border-b-2 ${
-                    active
-                      ? 'text-zinc-900 border-orange-600 font-semibold'
-                      : 'text-zinc-500 border-transparent hover:text-zinc-900'
-                  }`}
-                >
-                  {page.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => navigateToPage('gallery')}
-              className={`py-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 border-b-2 ${
-                currentPage === 'gallery'
-                  ? 'text-zinc-900 border-orange-600 font-semibold'
-                  : 'text-zinc-500 border-transparent hover:text-zinc-900'
-              }`}
-            >
-              Gallery
-            </button>
+    <div className={`min-h-screen flex flex-col text-zinc-900 ${currentPage === 'archive' ? 'edition-background' : 'bg-zinc-100'}`}>
+      <header id="top" className={currentPage === 'archive' ? 'edition-topbar' : 'edition-topbar edition-topbar-studio'}>
+        <div className="edition-frame edition-header-row">
+          <button type="button" className="edition-brand" onClick={() => navigateToPage('archive')}>Supa Pixel</button>
+          <nav className="edition-nav" aria-label="Main navigation">
+            <button type="button" aria-current={currentPage === 'archive' ? 'page' : undefined} onClick={() => navigateToPage('archive')}>Edition Archive</button>
+            {currentPage === 'archive' ? <a href="#shell-editions">Shell editions</a> :
+              <button type="button" onClick={() => {
+                navigateToPage('archive');
+                requestAnimationFrame(() => document.getElementById('shell-editions')?.scrollIntoView());
+              }}>Shell editions</button>}
+            <button type="button" aria-current={currentPage === 'gallery' ? 'page' : undefined} onClick={() => navigateToPage('gallery')}>Gallery</button>
           </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              aria-label="How It Works"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <BookOpen className="w-4 h-4 text-orange-600" />
-              <span className="hidden sm:inline">How It Works</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenPngPreview}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium text-white bg-zinc-900 hover:bg-orange-600 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
-            >
-              {cloudUser && !saveAsPublic ? <Lock className="w-3.5 h-3.5" /> : <Share2 className="w-4 h-4" />}
-              <span>
-                Preview PNG
-              </span>
-            </button>
-          </div>
+          {currentPage === 'archive' ? <span className="edition-index">VOL. 01 / TRACE</span> :
+            <button type="button" className="edition-tool" onClick={() => setGuideOpen(true)}>Studio guide</button>}
         </div>
       </header>
 
-      {/* Main Standalone Page Container */}
-      <main id="top" className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
-        <section aria-label="First custom batch" className="mb-5 rounded-xl border border-zinc-200 bg-white px-4 py-3">
-          <p className="text-sm font-semibold">First custom batch · {formatUsd(UNIT_PRICE_CENTS)} per charm</p>
-          <p className="mt-1 text-sm text-zinc-600">Limited to {FIRST_BATCH_PIECES} pieces, one per customer. No-charge requests are reviewed before any orders open.</p>
-          {currentPage !== 'save' && <button type="button" className="mt-1 min-h-11 text-sm font-semibold underline" onClick={() => navigateToPage('save')}>Request a charm</button>}
-        </section>
-        {currentPage === 'character' && (
-          <ShellEditions onPreview={(appearance) => {
-            setEnclosure(previous => ({ ...previous, ...appearance }));
-            navigateToPage('stage', 'bench');
-          }} />
-        )}
+      {currentPage === 'archive' ? <EditionArchive
+        onDesign={chooseTrace}
+        onRequest={requestTrace}
+        onShellPreview={appearance => {
+          setEnclosure(previous => ({ ...previous, ...appearance }));
+          navigateToPage('stage', 'bench');
+        }}
+        price={formatUsd(UNIT_PRICE_CENTS)}
+        limit={FIRST_BATCH_PIECES}
+      /> : (
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
         {/* 4-Step Studio Page Stepper Strip */}
         {currentPage !== 'gallery' ? (
           <div className="mb-8 space-y-5">
@@ -1047,7 +1017,7 @@ export default function App() {
                       Page {activePageMeta.stepNum} of 4 · {activeBlueprint.title} ·{' '}
                       {charmLabel || 'Supa Pixel'}
                     </p>
-                    <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900 text-balance">
+                    <h1 ref={screenTitle} tabIndex={-1} className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900 text-balance">
                       {activePageMeta.heading}
                     </h1>
                     <p className="mt-1.5 text-sm sm:text-base text-zinc-600 max-w-2xl">
@@ -2090,7 +2060,10 @@ export default function App() {
                   if (cloudUser) refreshCloudCharms();
                 }}
               /> : (
-                <FirstBatchRequest bitmap={buffer} animation={animation} label={charmLabel} enclosure={enclosure} price={formatUsd(UNIT_PRICE_CENTS)} />
+                <div className="space-y-3">
+                  <p className="text-sm text-zinc-700">Review your design before sending. The first batch uses the Trace shell; Veil and Offset are digital previews only.</p>
+                  <FirstBatchRequest bitmap={buffer} animation={animation} label={charmLabel} enclosure={{ ...enclosure, ...TRACE_APPEARANCE }} price={formatUsd(UNIT_PRICE_CENTS)} />
+                </div>
               )}
             </div>
           </motion.div>
@@ -2352,10 +2325,11 @@ export default function App() {
           </motion.section>
         )}
       </main>
+      )}
 
-      <footer className="border-t border-zinc-200 bg-white mt-12">
+      <footer className="border-t border-zinc-300 mt-12">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
-          <span>Supa Pixel · 128 × 64 3D OLED Keychain</span>
+          <span>Supa Pixel · Handmade OLED charms</span>
           <div className="flex items-center gap-4">
             <button
               type="button"

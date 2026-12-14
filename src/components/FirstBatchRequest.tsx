@@ -62,9 +62,9 @@ export function FirstBatchRequest({ bitmap, animation, label, enclosure, price }
   };
 
   return (
-    <section aria-label="First batch request" className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
-      <p className="font-mono text-xs text-zinc-600">FIRST PHYSICAL BATCH / 20 PIECES</p>
-      <h2 className="text-xl font-semibold">Request a custom charm</h2>
+    <section id="trace-request" tabIndex={-1} aria-label="First batch request" className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+      <p className="font-mono text-xs text-zinc-600">TRACE / 001 · FIRST PHYSICAL BATCH</p>
+      <h2 className="text-xl font-semibold">Request a Trace charm</h2>
       <p className="text-sm text-zinc-700">The planned price is {price}. Requests are free, one per customer, and reviewed by the studio. A request is not an order or a reservation.</p>
       {status === 'loading' && <p role="status" className="text-sm">Checking availability…</p>}
       {status === 'full' && <p role="status" className="text-sm font-semibold">All 20 spots have been approved. The studio and gallery are still open.</p>}
