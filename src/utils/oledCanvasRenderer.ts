@@ -67,6 +67,7 @@ export interface OledFrameRenderOptions {
   pixelStep?: number;
   glowBlur?: number;
   scratchFrame?: Uint8Array;
+  monochrome?: boolean;
 }
 
 /**
@@ -86,11 +87,14 @@ export function renderOledMatrixFrame(
     showOsd,
     pixelStep = 4,
     glowBlur = 7,
+    monochrome = false,
   } = opts;
   const frame = opts.scratchFrame ?? new Uint8Array(OLED_WIDTH * OLED_HEIGHT);
   frame.fill(0);
 
-  if (animation === 'drift') {
+  if (monochrome && isPaused) {
+    frame.set(buffer);
+  } else if (animation === 'drift') {
     const dy = Math.round(Math.sin(elapsed * 2.4) * (isBurstActive ? 4 : 3));
     const dx = Math.round(Math.cos(elapsed * 1.2) * 1);
 
@@ -180,7 +184,7 @@ export function renderOledMatrixFrame(
   const canvasW = OLED_WIDTH * pixelStep;
   const canvasH = OLED_HEIGHT * pixelStep;
 
-  ctx.fillStyle = '#030508';
+  ctx.fillStyle = monochrome ? '#191b15' : '#030508';
   ctx.fillRect(0, 0, canvasW, canvasH);
 
   // Subtle unlit pixel matrix grid
@@ -201,10 +205,10 @@ export function renderOledMatrixFrame(
   // Active glowing monochrome cyan OLED pixels
   ctx.save();
   if (glowBlur > 0) {
-    ctx.shadowColor = 'rgba(103, 232, 249, 0.62)';
+    ctx.shadowColor = monochrome ? 'transparent' : 'rgba(103, 232, 249, 0.62)';
     ctx.shadowBlur = glowBlur;
   }
-  ctx.fillStyle = '#9FF3FF';
+  ctx.fillStyle = monochrome ? '#e4e8d3' : '#9FF3FF';
   for (let y = 0; y < OLED_HEIGHT; y++) {
     for (let x = 0; x < OLED_WIDTH; x++) {
       if (frame[y * OLED_WIDTH + x]) {

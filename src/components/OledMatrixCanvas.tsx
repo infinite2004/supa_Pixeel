@@ -10,6 +10,7 @@ interface OledMatrixCanvasProps {
   osdUntil: number;
   pulseBurstUntil?: number;
   className?: string;
+  monochrome?: boolean;
 }
 
 export const OledMatrixCanvas: React.FC<OledMatrixCanvasProps> = ({
@@ -18,6 +19,7 @@ export const OledMatrixCanvas: React.FC<OledMatrixCanvasProps> = ({
   isPaused,
   osdUntil,
   pulseBurstUntil = 0,
+  monochrome = false,
   className = 'block w-[272px] sm:w-[384px] md:w-[440px] aspect-[2/1] rounded-[3px]',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -59,7 +61,8 @@ export const OledMatrixCanvas: React.FC<OledMatrixCanvasProps> = ({
         isBurstActive: now < pulseBurstRef.current,
         showOsd: now < osdUntilRef.current,
         pixelStep: 4,
-        glowBlur: 7,
+        glowBlur: monochrome ? 0 : 7,
+        monochrome,
         scratchFrame,
       });
 
@@ -80,7 +83,7 @@ export const OledMatrixCanvas: React.FC<OledMatrixCanvasProps> = ({
       cancelAnimationFrame(rafId);
       window.clearTimeout(expiryTimerId);
     };
-  }, [buffer, animation, isPaused, osdUntil, pulseBurstUntil]);
+  }, [buffer, animation, isPaused, osdUntil, pulseBurstUntil, monochrome]);
 
   return (
     <canvas

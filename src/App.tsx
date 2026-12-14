@@ -1,3 +1,5 @@
+import { ServicePanel } from './components/ServicePanel';
+import { TraceFrontPreview } from './components/TraceFrontPreview';
 import { applyPixelOverrides, newPixelOverrides, recordPixelChanges } from './utils/monochromeEdits';
 import { formatTraceSketch, traceSketchFileName } from './services/traceFirmware';
 import { FirstBatchRequest } from './components/FirstBatchRequest';
@@ -174,7 +176,7 @@ const STUDIO_PAGES: Array<{
     id: 'save',
     stepNum: 3,
     label: 'Send a request',
-    heading: 'Request your handmade Trace',
+    heading: 'Review your Trace request',
     subheading: 'Review your design and send a free request. No payment or reservation.',
   },
 ];
@@ -230,6 +232,9 @@ export default function App() {
   const screenTitle = useRef<HTMLHeadingElement | null>(null);
   const focusScreen = useRef(false);
   const [stageMode, setStageMode] = useState<StageMode>('bench');
+  const [showAdvancedViewport, setShowAdvancedViewport] = useState(false);
+  const workbenchVisited = useRef(false);
+  const workbenchFile = useRef<HTMLInputElement | null>(null);
 
   const [activePresetId, setActivePresetId] = useState<string | null>(STARTER_CHARMS[0].id);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
@@ -363,6 +368,8 @@ export default function App() {
     if (nextStageMode) {
       setStageMode(nextStageMode);
     }
+    setShowAdvancedViewport(false);
+    if (page !== 'archive' && page !== 'gallery') workbenchVisited.current = true;
     focusScreen.current = true;
     setCurrentPage(page);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -378,7 +385,7 @@ export default function App() {
   const chooseTrace = () => {
     setSubmittedDesign(null);
     setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
-    navigateToPage('character');
+    navigateToPage('stage', 'bench');
   };
 
   const cloudReadGeneration = useRef(0);
@@ -474,6 +481,7 @@ export default function App() {
             setUploadedFileName('Shared Cloud Charm');
             setSharedPostCaption(cloudCharm.caption ?? '');
             sourceMediaRef.current = null;
+            workbenchVisited.current = true;
             setCurrentPage('stage');
             return;
           }
@@ -493,6 +501,7 @@ export default function App() {
           setActivePresetId(null);
           setUploadedFileName('Shared Charm');
           sourceMediaRef.current = null;
+          workbenchVisited.current = true;
           setCurrentPage('stage');
           return;
         }
@@ -955,17 +964,15 @@ export default function App() {
         <div className="edition-frame edition-header-row">
           <button type="button" className="edition-brand" onClick={() => navigateToPage('archive')}>Supa Pixel</button>
           <nav className="edition-nav" aria-label="Main navigation">
-            <button type="button" aria-current={currentPage === 'archive' ? 'page' : undefined} onClick={() => navigateToPage('archive')}>Edition Archive</button>
-            {currentPage === 'archive' ? <a href="#shell-editions">Shell editions</a> :
-              <button type="button" onClick={() => {
-                navigateToPage('archive');
-                requestAnimationFrame(() => document.getElementById('shell-editions')?.scrollIntoView());
-              }}>Shell editions</button>}
-            {currentPage === 'archive' && <a href="#artist-edition">Artist Edition</a>}
+            <button type="button" aria-current={currentPage !== 'archive' && currentPage !== 'gallery' ? 'page' : undefined}
+              onClick={() => workbenchVisited.current ? navigateToPage('stage', 'bench') : chooseTrace()}>Workbench</button>
+            <button type="button" aria-current={currentPage === 'archive' ? 'page' : undefined} onClick={() => {
+              navigateToPage('archive');
+              requestAnimationFrame(() => document.getElementById('shell-editions')?.scrollIntoView());
+            }}>Editions</button>
             <button type="button" aria-current={currentPage === 'gallery' ? 'page' : undefined} onClick={() => navigateToPage('gallery')}>Gallery</button>
           </nav>
-          {currentPage === 'archive' ? <span className="edition-index">FIELD MANUAL / VOL. 01</span> :
-            <button type="button" className="edition-tool" onClick={() => setGuideOpen(true)}>Studio guide</button>}
+          <span className="edition-index">SERVICE PANEL / SUPA PIXEL</span>
         </div>
       </header>
 
@@ -984,7 +991,7 @@ export default function App() {
         limit={FIRST_BATCH_PIECES}
       /> : (
       <main id="main-content" tabIndex={-1} className="fm-studio flex-1 edition-frame py-7 sm:py-9">
-        {currentPage !== 'gallery' ? (
+        {currentPage === 'stage' ? null : currentPage !== 'gallery' ? (
           <div className="mb-6 space-y-5">
             <nav aria-label="Trace request steps" className="fm-steps">
               {STUDIO_PAGES.filter(page => page.id !== 'tune').map(page => {
@@ -1000,10 +1007,10 @@ export default function App() {
             {activePageMeta && <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="font-mono text-xs uppercase tracking-wider text-[#99420d]">
-                  {currentPage === 'stage' && shellStudy ? `${shellStudy.name} / ${shellStudy.id}` : 'Trace / 001'} · {currentPage === 'tune' ? 'Fine adjustment' : `Step 0${activePageMeta.stepNum} of 03`}
+                  Trace / 001 · {currentPage === 'tune' ? 'Fine adjustment' : `Step 0${activePageMeta.stepNum} of 03`}
                 </p>
-                <h1 ref={screenTitle} tabIndex={-1} className="fm-studio-title mt-2 text-3xl sm:text-5xl font-bold">{currentPage === 'stage' && !isTraceShell ? (shellStudy ? `Preview ${shellStudy.name}` : 'Preview your shell study') : activePageMeta.heading}</h1>
-                <p className="mt-2 max-w-2xl text-sm sm:text-base text-zinc-700">{currentPage === 'stage' && !isTraceShell ? 'This shell is a digital study. First-run requests use Trace; your art and engraving will carry over.' : activePageMeta.subheading}</p>
+                <h1 ref={screenTitle} tabIndex={-1} className="fm-studio-title mt-2 text-3xl sm:text-5xl font-bold">{activePageMeta.heading}</h1>
+                <p className="mt-2 max-w-2xl text-sm sm:text-base text-zinc-700">{activePageMeta.subheading}</p>
               </div>
               {currentPage === 'character' && <button type="button" onClick={handleResetToDefault} className="min-h-11 inline-flex items-center gap-2 text-sm underline underline-offset-4"><RotateCcw size={14} aria-hidden="true" />Reset design</button>}
             </div>}
@@ -1260,35 +1267,11 @@ export default function App() {
               </section>
 
             {/* Right: Live 3D Hardware Preview + Next Page CTA */}
-            <section className="lg:col-span-6 studio-dot-mat border border-zinc-200 rounded-2xl overflow-hidden flex flex-col justify-between">
-              <div className="flex items-center justify-between text-xs font-mono text-zinc-600 px-6 py-3.5 bg-white border-b border-zinc-200">
-                <span>Live artwork preview</span>
-                <span>{ENCLOSURE_FINISHES[enclosure.finish].name} Shell</span>
-              </div>
-
-              <div className="grid place-items-center min-h-[260px] px-4 py-5">
-                  <KeychainHardwareModel buffer={buffer} animation={animation} enclosure={enclosure}
-                    size="responsive" charmLabel={charmLabel} isPaused={true} />
-                </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-zinc-200 bg-white">
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('gallery')}
-                  className="text-xs font-medium text-zinc-600 hover:text-zinc-900 cursor-pointer"
-                >
-                  Browse Community Gallery
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('stage', 'bench')}
-                  className="fm-next inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-orange-600 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>Next: See it on Trace</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
+            <section className="lg:col-span-6 service-import-note">
+              <p className="service-eyebrow">Input / 01</p>
+              <h2>Bring your artwork.</h2>
+              <p>Choose a starter or import an image. The workbench will show the same design on the charm, with a separate mode for pixel edits.</p>
+              <button type="button" className="service-primary" onClick={() => navigateToPage('stage', 'bench')}>Back to workbench <ArrowRight size={18} aria-hidden="true" /></button>
             </section>
             </div>
             {/* End-to-End Use-Case Blueprints Strip */}
@@ -1642,146 +1625,63 @@ export default function App() {
           </motion.div>
         )}
 
-        {/* PAGE 3: SHELL DESIGNER, BENCH, AR HAND VIEW & FINAL CIRCUIT */}
         {currentPage === 'stage' && (
-          <motion.div
-            key="page-stage"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-6"
-          >
-            {sharedPostCaption && (
-              <aside aria-label="Shared design caption" className="lg:col-span-12 rounded-xl border border-zinc-200 bg-white p-4">
-                <p className="text-xs font-semibold text-zinc-500">From the gallery post</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-zinc-800">{sharedPostCaption}</p>
-              </aside>
-            )}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Interactive Bench / AR / Final Wired Circuit Stage (8 cols) */}
-              <div className="lg:col-span-7">
-                <OledKeychainStage
-                  buffer={buffer}
-                  animation={animation}
-                  enclosure={enclosure}
-                  onToggleAnimation={() =>
-                    setAnimation((prev) => (prev === 'drift' ? 'bounce' : 'drift'))
-                  }
-                  charmLabel={charmLabel}
-                  stageMode={stageMode}
-                  onStageModeChange={setStageMode}
-                />
-              </div>
-
-              {/* Right Sidebar: Animation + End-to-End Enclosure Designer (4 cols) */}
-              <aside className="lg:col-span-5 bg-white border border-zinc-200 rounded-2xl p-5 space-y-5">
-                {submittedDesign && (
-                  <section aria-label="Maker export" className="space-y-2 border-b border-zinc-300 pb-4">
-                    <h2 className="font-semibold">Maker export</h2>
-                    <p className="text-sm text-zinc-700">Download the original saved artwork and motion preset for a 128 × 64 I²C SSD1306. Edits here won’t change this export. This is Arduino source, not a precompiled binary.</p>
-                    <button type="button" onClick={downloadSubmittedSketch} className="fm-next min-h-11 bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700">Download ESP32 sketch (.ino)</button>
-                  </section>
-                )}
-                <section aria-labelledby="trace-edit-art" className="space-y-3 border-b border-zinc-200 pb-5">
-                  <h2 id="trace-edit-art" className="font-semibold">Edit artwork</h2>
-                  <div className="flex justify-between gap-2">
-                    <label htmlFor="trace-contrast" className="text-sm font-medium">Contrast</label>
-                    <output htmlFor="trace-contrast" className="font-mono text-sm">{options.contrast ?? 100}%</output>
-                  </div>
-                  <input id="trace-contrast" type="range" min={50} max={200} step={5}
-                    value={options.contrast ?? 100} onChange={e => updateOption('contrast', Number(e.target.value))}
-                    disabled={!sourceMediaRef.current} className="w-full min-h-8 accent-zinc-900"
-                    aria-describedby="trace-contrast-help" />
-                  <p id="trace-contrast-help" className="text-xs text-zinc-600">{sourceMediaRef.current ? 'Adjust the image, then draw or erase individual pixels below. Contrast changes keep your pixel edits.' : 'This saved design is already monochrome. You can edit its pixels; contrast needs the original image.'}</p>
-                  <PixelTouchUpPad key={editorRevision} buffer={buffer} onChangeBuffer={editBitmap} />
+          <>
+            <input type="file" ref={workbenchFile} hidden accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" onChange={handleFileChange} />
+            {uploadError && <p role="alert" className="mb-3 text-sm font-medium text-red-800">{uploadError}</p>}
+            <ServicePanel
+              title="Trace / Workbench"
+              titleRef={screenTitle}
+              editionName={shellStudy?.name ?? 'Shell study'}
+              editionId={shellStudy?.id ?? 'Digital preview'}
+              label={charmLabel}
+              isTrace={isTraceShell}
+              galleryNote={sharedPostCaption}
+              hasSourceImage={!!sourceMediaRef.current}
+              contrast={options.contrast ?? 100}
+              onContrast={value => updateOption('contrast', value)}
+              engraving={enclosure.engraving}
+              onEngraving={engraving => setEnclosure(old => ({ ...old, engraving }))}
+              onReplace={() => workbenchFile.current?.click()}
+              onExitAdvanced={() => { setShowAdvancedViewport(false); setStageMode('bench'); }}
+              onReview={() => {
+                if (!isTraceShell) setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
+                navigateToPage('save');
+              }}
+              artwork={<PixelTouchUpPad key={editorRevision} buffer={buffer} onChangeBuffer={editBitmap} />}
+              physicalPreview={isTraceShell
+                ? <TraceFrontPreview buffer={buffer} animation={animation} enclosure={enclosure} label={charmLabel} />
+                : <div className="service-variant-preview"><KeychainHardwareModel buffer={buffer} animation={animation} enclosure={enclosure} charmLabel={charmLabel} size="responsive" isPaused={true} /></div>}
+              advancedPreview={showAdvancedViewport || stageMode !== 'bench' ? (
+                <OledKeychainStage buffer={buffer} animation={animation} enclosure={enclosure} charmLabel={charmLabel}
+                  stageMode={stageMode} onStageModeChange={setStageMode} initialBenchView="3d"
+                  onToggleAnimation={() => setAnimation(prev => prev === 'drift' ? 'bounce' : 'drift')} />
+              ) : null}
+              makerExport={submittedDesign && (
+                <section aria-label="Maker export" className="service-maker">
+                  <span>Maker export · original submitted pixels</span>
+                  <button type="button" className="service-control" onClick={downloadSubmittedSketch}>Download ESP32 sketch (.ino)</button>
                 </section>
-                <div>
-                  <label htmlFor="trace-engraving" className="block text-sm font-semibold">Engraving (optional)</label>
-                  <input id="trace-engraving" maxLength={14} value={enclosure.engraving}
-                    onChange={event => setEnclosure(prev => ({ ...prev, engraving: event.target.value }))}
-                    aria-describedby="trace-engraving-help"
-                    className="mt-2 min-h-11 w-full border border-zinc-300 px-3 text-base font-mono" />
-                  <p id="trace-engraving-help" className="mt-1 text-xs text-zinc-600">{enclosure.engraving.length}/14 characters</p>
+              )}
+              tools={<>
+                <div className="service-tools-actions">
+                  <button type="button" className="service-control" onClick={() => navigateToPage('character')}>Choose starter</button>
+                  <button type="button" className="service-control" onClick={() => navigateToPage('tune')}>Image settings</button>
+                  <button type="button" className="service-control" onClick={() => { setStageMode('bench'); setShowAdvancedViewport(true); }}>3D Studio</button>
+                  <button type="button" className="service-control" onClick={() => { setStageMode('ar'); setShowAdvancedViewport(true); }}>AR hand view</button>
+                  <button type="button" className="service-control" onClick={() => { setStageMode('circuit'); setShowAdvancedViewport(true); }}>Circuit</button>
+                  <button type="button" className="service-control" onClick={handleOpenPngPreview}>Preview &amp; export PNG</button>
+                  <button type="button" className="service-control" onClick={() => setGuideOpen(true)}>Studio guide</button>
                 </div>
-                <button type="button" onClick={() => navigateToPage('tune')} className="min-h-11 text-sm font-semibold underline underline-offset-4">More artwork controls</button>
-                <button type="button" onClick={() => { if (!isTraceShell) setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE })); navigateToPage('save'); }} className="fm-next min-h-11 w-full bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-700">{isTraceShell ? 'Next: Send a request' : 'Continue with Trace instead'}</button>
-                <details className="border-t border-zinc-200">
-                  <summary>Advanced: motion, shells &amp; circuit</summary>
-                  <div className="space-y-3 px-1 pb-2">
-
-                <div>
-                  <span className="block text-xs font-medium text-zinc-600 mb-2">
-                    Keychain Animation
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAnimation('drift')}
-                      className={`px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors cursor-pointer ${
-                        animation === 'drift'
-                          ? 'border-orange-600 bg-orange-50/80 text-zinc-900'
-                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300'
-                      }`}
-                    >
-                      <div className="font-semibold">01 · Drift</div>
-                      <div className="text-[10px] text-zinc-500">Float &amp; sparkle</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAnimation('bounce')}
-                      className={`px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors cursor-pointer ${
-                        animation === 'bounce'
-                          ? 'border-orange-600 bg-orange-50/80 text-zinc-900'
-                          : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300'
-                      }`}
-                    >
-                      <div className="font-semibold">02 · Bounce</div>
-                      <div className="text-[10px] text-zinc-500">Arcade hop</div>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-zinc-100">
-                  <EnclosureDesignerPanel
-                    enclosure={enclosure}
-                    onChange={setEnclosure}
-                    compact={true}
-                  />
-                </div>
-
-                <div className="pt-4 border-t border-zinc-100 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setStageMode('ar')}
-                    className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-                      stageMode === 'ar'
-                        ? 'border-zinc-900 bg-zinc-900 text-white'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100'
-                    }`}
-                  >
-                    <Hand className="w-3.5 h-3.5" />
-                    <span>AR Hand</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStageMode('circuit')}
-                    className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-                      stageMode === 'circuit'
-                        ? 'border-orange-600 bg-orange-600 text-white'
-                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-orange-50'
-                    }`}
-                  >
-                    <CircuitBoard className="w-3.5 h-3.5" />
-                    <span>Final Circuit</span>
-                  </button>
-                </div>
-                  </div>
-                </details>
-              </aside>
-            </div>
-
-            <button type="button" onClick={() => navigateToPage('character')} className="min-h-11 inline-flex items-center gap-2 text-sm underline underline-offset-4"><ArrowLeft size={14} aria-hidden="true" />Back to artwork</button>
-          </motion.div>
+                <label className="service-motion">Motion
+                  <select value={animation} onChange={e => setAnimation(e.target.value === 'bounce' ? 'bounce' : 'drift')}>
+                    <option value="drift">Drift</option><option value="bounce">Bounce</option>
+                  </select>
+                </label>
+                <details><summary>Shell settings</summary><EnclosureDesignerPanel enclosure={enclosure} onChange={setEnclosure} compact={true} /></details>
+              </>}
+            />
+          </>
         )}
 
         {/* PAGE 4: SAVE, HARDWARE SYNC & ORDER PHYSICAL DELIVERY */}
@@ -1791,7 +1691,7 @@ export default function App() {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+            className="service-review grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
           >
             {/* Left Column: Final Custom Enclosure Snapshot + Digital Export + Hardware Sync */}
             <div className="order-2 lg:order-1 lg:col-span-5 space-y-6">
@@ -2022,7 +1922,7 @@ export default function App() {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-300 pb-2">
                     <p className="text-sm text-zinc-700"><strong>Trace / 001</strong> · {charmLabel || 'Custom Charm'}{enclosure.engraving && ` · Engraving: ${enclosure.engraving}`}</p>
-                    <button type="button" onClick={() => navigateToPage('stage', 'bench')} className="min-h-11 text-sm underline underline-offset-4">Back to preview</button>
+                    <button type="button" onClick={() => navigateToPage('stage', 'bench')} className="min-h-11 text-sm underline underline-offset-4">Back to workbench</button>
                   </div>
                   <FirstBatchRequest bitmap={buffer} animation={animation} label={charmLabel} enclosure={{ ...enclosure, ...TRACE_APPEARANCE }} price={formatUsd(UNIT_PRICE_CENTS)} />
                 </div>

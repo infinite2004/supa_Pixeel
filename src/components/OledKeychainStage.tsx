@@ -31,6 +31,7 @@ interface OledKeychainStageProps {
   onToggleAnimation: () => void;
   charmLabel: string;
   stageMode?: StageMode;
+  initialBenchView?: 'live' | '3d';
   onStageModeChange?: (mode: StageMode) => void;
 }
 
@@ -41,9 +42,10 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   onToggleAnimation,
   charmLabel,
   stageMode: controlledStageMode,
+  initialBenchView = 'live',
   onStageModeChange,
 }) => {
-  const [benchView, setBenchView] = useState<'live' | '3d'>('live');
+  const [benchView, setBenchView] = useState<'live' | '3d'>(initialBenchView);
   const [internalStageMode, setInternalStageMode] = useState<StageMode>('bench');
   const stageMode = controlledStageMode ?? internalStageMode;
   const setStageMode = (next: StageMode) => {
