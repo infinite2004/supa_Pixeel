@@ -1,12 +1,11 @@
-# Supa Pixel Field Manual — release QA
+# Service Panel design QA
 
-Selected target: Field Manual (option 2). Compared the staged 1348 px browser capture with the selected mockup side by side. The launch, concept caption, handwork/archives, and three-step workflow are present. The initial staged comparison exposed an undersized hero object and an overly tall hero; increased the object scale and tightened the desktop hero ahead of release. The production build must be visually checked again after this adjustment.
+Selected visual target: option 3, Service Panel. The staged desktop view was captured and opened beside the reference with the same live-charm view and default sample. The implementation reproduces the split labels, orthographic live object, one screen switch, hardware-style rail, engraving disclosure, and request action. The outer instrumental surround is intentionally matte and does not include decorative screws; there is no duplicate Edit pixels button. The front hardware image is a concept illustration, while the OLED content is the real current bitmap.
 
-Staging functional checks:
-- Keyboard activated “Design your Trace.”
-- The Pocket Bot starter and optional engraving survived the move from artwork to preview to request.
-- The private queue received one synthetic request for the intended design with no payment or reservation, then only that row was removed.
-- All storefront images loaded, with zero horizontal overflow at the observed desktop width.
-- TypeScript, production compilation, and five existing database/cloud regression cases passed.
+Desktop interactions: keyboard opened the workbench; one visible canvas in both device and pixel views; editing undo survived swapping views; contrast changed; engraving reached the review; free request form loaded.
 
-Mobile browser verification was not performed in this pass.
+Phone: checked 390 and 320 px frames (375 and 305 px content after scrollbar), no horizontal overflow in device, edit, and request views. The first capture showed moiré on the narrower OLED. The fix renders solid one-bit pixels in the device mode and keeps the grid in the actual editor. A unit test covers exact boundary pixels and their position. The smallest toolbar was tightened to avoid unwanted wrapping.
+
+The final published desktop and both phone-width captures were compared with the selected concept. The narrow interference pattern is gone, the toolbar fits without unnecessary wrapping, and neither phone canvas introduced horizontal overflow. A synthetic saved design still downloaded a populated ESP32 sketch through Maker export. No synthetic request or customer data was written for this release. No outstanding blocking differences.
+
+final result: passed
