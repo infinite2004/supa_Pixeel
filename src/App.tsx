@@ -152,32 +152,30 @@ const STUDIO_PAGES: Array<{
   {
     id: 'character',
     stepNum: 1,
-    label: '1. Character',
-    heading: 'Choose or upload your character',
+    label: 'Upload artwork',
+    heading: 'Bring your artwork',
     subheading: 'Drop a PNG, JPG, WebP, or simple SVG, or pick a built-in charm.',
   },
   {
     id: 'tune',
     stepNum: 2,
-    label: '2. Tune',
+    label: 'Adjust artwork',
     heading: 'Tune pixels & touch up details',
     subheading: 'Dial in dithering, framing, contrast, or paint individual 128 × 64 pixels.',
   },
   {
     id: 'stage',
-    stepNum: 3,
-    label: '3. Shell',
-    heading: 'Design your enclosure, test AR & inspect the final circuit',
-    subheading:
-      'Customize shell material, silhouette, keyring mount, and switch accent while inspecting the wired PCB and AR view.',
+    stepNum: 2,
+    label: 'See it on Trace',
+    heading: 'See your art on Trace',
+    subheading: 'Preview your artwork and add an optional engraving. Shell studies are digital previews only.',
   },
   {
     id: 'save',
-    stepNum: 4,
-    label: '4. Save',
-    heading: 'Save your charm',
-    subheading:
-      'Download a PNG of your design or open the tools for a compatible DIY board.',
+    stepNum: 3,
+    label: 'Send a request',
+    heading: 'Request your handmade Trace',
+    subheading: 'Review your design and send a free request. No payment or reservation.',
   },
 ];
 
@@ -229,7 +227,6 @@ export default function App() {
   const sourceMediaRef = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
 
   const [currentPage, setCurrentPage] = useState<StudioPage | 'archive'>('archive');
-  const requestIntent = useRef(false);
   const screenTitle = useRef<HTMLHeadingElement | null>(null);
   const focusScreen = useRef(false);
   const [stageMode, setStageMode] = useState<StageMode>('bench');
@@ -349,21 +346,13 @@ export default function App() {
   useEffect(() => {
     if (!focusScreen.current) return;
     focusScreen.current = false;
-    const target = requestIntent.current && currentPage === 'save' ? document.getElementById('trace-request') : screenTitle.current ?? document.getElementById('main-content');
-    requestIntent.current = false;
+    const target = screenTitle.current ?? document.getElementById('main-content');
     target?.focus({ preventScroll: true });
-    if (target?.id === 'trace-request') target.scrollIntoView({ block: 'start', behavior: 'instant' });
   }, [currentPage]);
 
   const chooseTrace = () => {
     setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
     navigateToPage('character');
-  };
-
-  const requestTrace = () => {
-    setEnclosure(previous => ({ ...previous, ...TRACE_APPEARANCE }));
-    requestIntent.current = true;
-    navigateToPage('save');
   };
 
   const cloudReadGeneration = useRef(0);
@@ -925,12 +914,12 @@ export default function App() {
   const mineCharms = cloudUser ? cloudCharms : localCharms;
   const displayedCharms = shelfTab === 'community' ? communityCharms : mineCharms;
   const activePageMeta = STUDIO_PAGES.find((p) => p.id === currentPage);
-  const currentStepIndex = activePageMeta ? activePageMeta.stepNum : 0;
+  const isTraceShell = (Object.keys(TRACE_APPEARANCE) as (keyof typeof TRACE_APPEARANCE)[]).every(key => enclosure[key] === TRACE_APPEARANCE[key]);
   const activeBlueprint = USE_CASE_BLUEPRINTS[activeUseCase];
   const powerStats = useMemo(() => estimateOledPowerStats(buffer), [buffer]);
 
   return (
-    <div className={`min-h-screen flex flex-col text-zinc-900 ${currentPage === 'archive' ? 'edition-background' : 'bg-zinc-100'}`}>
+    <div className="min-h-screen flex flex-col text-zinc-900 edition-background">
       <header id="top" className={currentPage === 'archive' ? 'edition-topbar' : 'edition-topbar edition-topbar-studio'}>
         <div className="edition-frame edition-header-row">
           <button type="button" className="edition-brand" onClick={() => navigateToPage('archive')}>Supa Pixel</button>
@@ -943,14 +932,13 @@ export default function App() {
               }}>Shell editions</button>}
             <button type="button" aria-current={currentPage === 'gallery' ? 'page' : undefined} onClick={() => navigateToPage('gallery')}>Gallery</button>
           </nav>
-          {currentPage === 'archive' ? <span className="edition-index">VOL. 01 / TRACE</span> :
+          {currentPage === 'archive' ? <span className="edition-index">FIELD MANUAL / VOL. 01</span> :
             <button type="button" className="edition-tool" onClick={() => setGuideOpen(true)}>Studio guide</button>}
         </div>
       </header>
 
       {currentPage === 'archive' ? <EditionArchive
         onDesign={chooseTrace}
-        onRequest={requestTrace}
         onShellPreview={appearance => {
           setEnclosure(previous => ({ ...previous, ...appearance }));
           navigateToPage('stage', 'bench');
@@ -958,98 +946,30 @@ export default function App() {
         price={formatUsd(UNIT_PRICE_CENTS)}
         limit={FIRST_BATCH_PIECES}
       /> : (
-      <main id="main-content" tabIndex={-1} className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 sm:py-9">
-        {/* 4-Step Studio Page Stepper Strip */}
+      <main id="main-content" tabIndex={-1} className="fm-studio flex-1 edition-frame py-7 sm:py-9">
         {currentPage !== 'gallery' ? (
-          <div className="mb-8 space-y-5">
-            <div className="bg-white border border-zinc-200 rounded-2xl p-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 basis-full sm:basis-0 sm:flex-1 min-w-0">
-                {STUDIO_PAGES.map((page) => {
-                  const isActive = currentPage === page.id;
-                  const isDone = currentStepIndex > page.stepNum;
-                  return (
-                    <button
-                      key={page.id}
-                      type="button"
-                      onClick={() => navigateToPage(page.id)}
-                      aria-current={isActive ? 'step' : undefined}
-                      className={`px-3 py-2.5 rounded-xl text-xs font-medium text-left transition-colors cursor-pointer flex items-center justify-between gap-1 min-h-11 ${
-                        isActive
-                          ? 'bg-zinc-900 text-white'
-                          : isDone
-                            ? 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200/70'
-                            : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
-                      }`}
-                    >
-                      <span>{page.label}</span>
-                      {isDone && !isActive && (
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
+          <div className="mb-6 space-y-5">
+            <nav aria-label="Trace request steps" className="fm-steps">
+              {STUDIO_PAGES.filter(page => page.id !== 'tune').map(page => {
+                const isActive = currentPage === page.id || (currentPage === 'tune' && page.id === 'stage');
+                return (
+                  <button key={page.id} type="button" aria-current={isActive ? 'step' : undefined}
+                    onClick={() => navigateToPage(page.id, page.id === 'stage' ? 'bench' : undefined)}>
+                    <small>0{page.stepNum} /</small>{page.id === 'stage' && !isTraceShell ? 'Preview design' : page.label}
+                  </button>
+                );
+              })}
+            </nav>
+            {activePageMeta && <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wider text-[#99420d]">
+                  Trace / 001 · {currentPage === 'tune' ? 'Fine adjustment' : `Step 0${activePageMeta.stepNum} of 03`}
+                </p>
+                <h1 ref={screenTitle} tabIndex={-1} className="fm-studio-title mt-2 text-3xl sm:text-5xl font-bold">{currentPage === 'stage' && !isTraceShell ? 'Preview your shell study' : activePageMeta.heading}</h1>
+                <p className="mt-2 max-w-2xl text-sm sm:text-base text-zinc-700">{currentPage === 'stage' && !isTraceShell ? 'This shell is a digital study. First-run requests use Trace; your art and engraving will carry over.' : activePageMeta.subheading}</p>
               </div>
-
-              <div className="flex items-center gap-2 pr-1">
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('gallery')}
-                  className="lg:hidden px-3 py-2 text-xs font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer whitespace-nowrap"
-                >
-                  Gallery
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetToDefault}
-                  className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-zinc-500 hover:text-zinc-900 rounded-xl hover:bg-zinc-100 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
-                </button>
-              </div>
-            </div>
-
-            {activePageMeta && (
-              <div className="space-y-3">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-mono text-orange-600 font-medium">
-                      Page {activePageMeta.stepNum} of 4 · {activeBlueprint.title} ·{' '}
-                      {charmLabel || 'Supa Pixel'}
-                    </p>
-                    <h1 ref={screenTitle} tabIndex={-1} className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900 text-balance">
-                      {activePageMeta.heading}
-                    </h1>
-                    <p className="mt-1.5 text-sm sm:text-base text-zinc-600 max-w-2xl">
-                      {activePageMeta.subheading}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs font-mono text-zinc-500 shrink-0">
-                    <span>{ENCLOSURE_FINISHES[enclosure.finish].name}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{SILHOUETTE_META[enclosure.silhouette].label}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{animation === 'drift' ? '01 Drift' : '02 Bounce'}</span>
-                  </div>
-                </div>
-
-                {/* Guided Step Advice Bar tailored to the active Use Case */}
-                <div className="rounded-xl bg-white border border-zinc-200/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-700">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-orange-600 shrink-0" />
-                    <span>
-                      <strong className="font-semibold text-zinc-900">Guided Tip:</strong>{' '}
-                      {activeBlueprint.stepGuidance[currentPage as Exclude<StudioPage, 'gallery'>]}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 shrink-0">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Private by default · Zero raw photo uploads</span>
-                  </div>
-                </div>
-              </div>
-            )}
+              {currentPage === 'character' && <button type="button" onClick={handleResetToDefault} className="min-h-11 inline-flex items-center gap-2 text-sm underline underline-offset-4"><RotateCcw size={14} aria-hidden="true" />Reset design</button>}
+            </div>}
           </div>
         ) : (
           <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
@@ -1062,7 +982,7 @@ export default function App() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to Studio</span>
               </button>
-              <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900">
+              <h1 ref={screenTitle} tabIndex={-1} className="fm-studio-title text-3xl sm:text-5xl font-bold">
                 Charm Library &amp; Community Gallery
               </h1>
             </div>
@@ -1335,17 +1255,19 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => navigateToPage('tune')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-orange-600 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                  onClick={() => navigateToPage('stage', 'bench')}
+                  className="fm-next inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-orange-600 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span>Next: Tune Artwork</span>
+                  <span>Next: See it on Trace</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </section>
             </div>
             {/* End-to-End Use-Case Blueprints Strip */}
-            <section className="bg-white border border-zinc-200 rounded-2xl p-4 sm:p-5 space-y-3">
+            <details className="bg-white border border-zinc-200 rounded-2xl px-4 sm:px-5 pb-2">
+              <summary>Other ways to use the Studio</summary>
+              <div className="space-y-3 pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-zinc-900">
@@ -1394,7 +1316,8 @@ export default function App() {
                   );
                 })}
               </div>
-            </section>
+            </div>
+            </details>
 
           </motion.div>
         )}
@@ -1449,7 +1372,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:text-zinc-900 rounded-lg hover:bg-zinc-200/60 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Back: Character</span>
+                  <span>Back: Upload artwork</span>
                 </button>
 
                 <button
@@ -1457,7 +1380,7 @@ export default function App() {
                   onClick={() => navigateToPage('stage')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-orange-600 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span>Next: Shell &amp; Circuit</span>
+                  <span>Back to preview</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1726,6 +1649,20 @@ export default function App() {
               {/* Right Sidebar: Animation + End-to-End Enclosure Designer (4 cols) */}
               <aside className="lg:col-span-4 bg-white border border-zinc-200 rounded-2xl p-5 space-y-5">
                 <div>
+                  <label htmlFor="trace-engraving" className="block text-sm font-semibold">Engraving (optional)</label>
+                  <input id="trace-engraving" maxLength={14} value={enclosure.engraving}
+                    onChange={event => setEnclosure(prev => ({ ...prev, engraving: event.target.value }))}
+                    aria-describedby="trace-engraving-help"
+                    className="mt-2 min-h-11 w-full border border-zinc-300 px-3 text-base font-mono" />
+                  <p id="trace-engraving-help" className="mt-1 text-xs text-zinc-600">{enclosure.engraving.length}/14 characters</p>
+                </div>
+                <button type="button" onClick={() => navigateToPage('tune')} className="min-h-11 text-sm font-semibold underline underline-offset-4">Adjust artwork</button>
+                <button type="button" onClick={() => navigateToPage('save')} className="fm-next min-h-11 w-full bg-zinc-900 px-4 py-2 font-semibold text-white hover:bg-zinc-700">Next: Send a request</button>
+                <details className="border-t border-zinc-200">
+                  <summary>Advanced: motion, shells &amp; circuit</summary>
+                  <div className="space-y-3 px-1 pb-2">
+
+                <div>
                   <span className="block text-xs font-medium text-zinc-600 mb-2">
                     Keychain Animation
                   </span>
@@ -1791,29 +1728,12 @@ export default function App() {
                     <span>Final Circuit</span>
                   </button>
                 </div>
+                  </div>
+                </details>
               </aside>
             </div>
 
-            {/* Bottom Page Navigation */}
-            <div className="bg-white border border-zinc-200 rounded-2xl px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={() => navigateToPage('tune')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:text-zinc-900 rounded-lg hover:bg-zinc-100 transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back: Tune Pixels</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateToPage('save')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-zinc-900 hover:bg-orange-600 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>Next: Save Your Charm</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            <button type="button" onClick={() => navigateToPage('character')} className="min-h-11 inline-flex items-center gap-2 text-sm underline underline-offset-4"><ArrowLeft size={14} aria-hidden="true" />Back to artwork</button>
           </motion.div>
         )}
 
@@ -1827,22 +1747,21 @@ export default function App() {
             className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
           >
             {/* Left Column: Final Custom Enclosure Snapshot + Digital Export + Hardware Sync */}
-            <div className="lg:col-span-5 space-y-6">
+            <div className="order-2 lg:order-1 lg:col-span-5 space-y-6">
               <section className="studio-dot-mat border border-zinc-200 rounded-2xl overflow-hidden">
                 <div className="flex items-center justify-between text-xs font-mono text-zinc-600 px-5 py-3.5 bg-white border-b border-zinc-200">
                   <span className="font-semibold text-zinc-900">
                     {charmLabel || 'Supa Pixel'}
                   </span>
                   <span>
-                    {ENCLOSURE_FINISHES[enclosure.finish].name} ·{' '}
-                    {SILHOUETTE_META[enclosure.silhouette].label}
+                    Trace / 001 · Digital preview
                   </span>
                 </div>
 
                 <Keychain3DStage
                   buffer={buffer}
                   animation={animation}
-                  enclosure={enclosure}
+                  enclosure={LIVE_ORDERS ? enclosure : { ...enclosure, ...TRACE_APPEARANCE }}
                   isPaused={false}
                   osdUntil={0}
                   pulseBurstUntil={previewBurstUntil}
@@ -1875,7 +1794,9 @@ export default function App() {
                 </div>
               </section>
 
-              <section className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4">
+              <details className="bg-white border border-zinc-200 rounded-2xl px-5 pb-3">
+                <summary>Digital exports, private saves &amp; DIY tools</summary>
+                <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-base font-semibold text-zinc-900">
                     Download, Save &amp; DIY Tools
@@ -2011,7 +1932,8 @@ export default function App() {
                     Clear local device data
                   </button>
                 </div>
-              </section>
+              </div>
+              </details>
 
               {/* Signed-In User's Private Order History (strictly RLS filtered to auth.uid()) */}
               {cloudUser && cloudOrders.length > 0 && (
@@ -2045,7 +1967,7 @@ export default function App() {
             </div>
 
             {/* Right Column: Physical Keychain Delivery Checkout */}
-            <div className="lg:col-span-7">
+            <div className="order-1 lg:order-2 lg:col-span-7">
               {LIVE_ORDERS ? <DeliveryCheckoutPanel
                 buffer={buffer}
                 animation={animation}
@@ -2061,7 +1983,10 @@ export default function App() {
                 }}
               /> : (
                 <div className="space-y-3">
-                  <p className="text-sm text-zinc-700">Review your design before sending. The first batch uses the Trace shell; Veil and Offset are digital previews only.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-300 pb-2">
+                    <p className="text-sm text-zinc-700"><strong>Trace / 001</strong> · {charmLabel || 'Custom Charm'}{enclosure.engraving && ` · Engraving: ${enclosure.engraving}`}</p>
+                    <button type="button" onClick={() => navigateToPage('stage', 'bench')} className="min-h-11 text-sm underline underline-offset-4">Back to preview</button>
+                  </div>
                   <FirstBatchRequest bitmap={buffer} animation={animation} label={charmLabel} enclosure={{ ...enclosure, ...TRACE_APPEARANCE }} price={formatUsd(UNIT_PRICE_CENTS)} />
                 </div>
               )}

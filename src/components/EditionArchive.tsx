@@ -1,40 +1,68 @@
 import { ArrowRight } from 'lucide-react';
 import { ShellEditions, type ShellAppearance } from './ShellEditions';
-
 import { editionImage } from '../utils/editionImage';
 
-export function EditionArchive({ onDesign, onRequest, onShellPreview, price, limit }: {
-  onDesign: () => void; onRequest: () => void; onShellPreview: (appearance: ShellAppearance) => void; price: string; limit: number;
+const PROCESS = [
+  { name: 'Upload artwork', description: 'Bring a PNG, JPG, WebP, or simple SVG. Or start with one of ours.' },
+  { name: 'See it on Trace', description: 'Preview your art on a 128 × 64 OLED. Add an engraving if you like.' },
+  { name: 'Send a request', description: 'Ask Abdul to make it. Free to request, with no payment or reservation.' },
+];
+const DETAILS = [
+  ['seam', 'Printed shell seam'],
+  ['switch', 'Orange side switch'],
+  ['loop', 'Keyring mount'],
+];
+
+export function EditionArchive({ onDesign, onShellPreview, price, limit }: {
+  onDesign: () => void; onShellPreview: (appearance: ShellAppearance) => void; price: string; limit: number;
 }) {
   return (
-    <main id="main-content" tabIndex={-1} className="edition-archive edition-frame">
-      <section className="edition-hero" aria-labelledby="edition-title">
-        <div className="edition-hero-copy">
-          <p className="edition-eyebrow">Edition Archive</p>
-          <h1 id="edition-title">One core. A different story each time.</h1>
-          <p className="edition-intro">You bring the artwork. Abdul designs the circuit, solders it, prints the shell, writes the code, and engraves each charm by hand.</p>
-          <div className="edition-actions">
-            <button className="edition-primary" type="button" onClick={onDesign}>Preview Trace with your art <ArrowRight size={22} aria-hidden="true" /></button>
-            <button className="edition-secondary" type="button" onClick={onRequest}>Request a charm</button>
-          </div>
-          <p className="edition-terms">{limit} handmade pieces planned <span aria-hidden="true">·</span> {price} each <span aria-hidden="true">·</span> Free to request</p>
+    <main id="main-content" tabIndex={-1} className="edition-archive edition-frame fm-archive">
+      <section className="fm-hero" aria-labelledby="edition-title">
+        <div className="fm-copy">
+          <p className="edition-eyebrow">Trace / 001 <span>· Design concept</span></p>
+          <h1 id="edition-title">Built to carry your art.</h1>
+          <p className="fm-intro">You bring the artwork. Abdul designs the circuit, solders it, prints the shell, writes the code, and engraves each charm by hand.</p>
+          <button className="edition-primary fm-primary" type="button" onClick={onDesign}>Design your Trace <ArrowRight size={24} aria-hidden="true" /></button>
+          <p className="edition-terms fm-terms">{price} if approved <span aria-hidden="true">·</span> {limit}-piece first run <span aria-hidden="true">·</span> Free request</p>
         </div>
-        <figure className="edition-hero-image">
-          <img src={editionImage('trace')} width={735} height={616} alt="Olive translucent Trace charm with an orange side button and a pixel cat on its screen" fetchPriority="high" />
-          <figcaption><strong>TRACE / 001</strong> <span>· Design concept</span></figcaption>
+        <figure className="fm-figure">
+          <div className="fm-render">
+            <img src={editionImage('trace')} width={735} height={616} alt="Trace concept: a translucent olive OLED charm, orange side switch, steel ring, and a pixel cat on the display" fetchPriority="high" />
+          </div>
+          <span className="fm-screen-label" aria-hidden="true">128 × 64 OLED</span>
+          <figcaption>Concept render</figcaption>
         </figure>
+        <ol className="fm-process" aria-label="How to make a Trace request">
+          {PROCESS.map(({name,description}, index) => (
+            <li key={name}>
+              <span className="fm-step-code" aria-hidden="true">0{index + 1} /</span>
+              <h2>{name}</h2>
+              <p>{description}</p>
+            </li>
+          ))}
+        </ol>
       </section>
-      <section id="shell-editions" className="edition-shelf" aria-labelledby="shelf-title">
-        <h2 id="shelf-title" className="edition-kicker">In the<br className="edition-break" /> archive</h2>
-        <div className="edition-studies">
-          {([{ id: 'veil', label: 'Veil' }, { id: 'offset', label: 'Offset' }] as const).map(({ id, label }) => (
-            <a href={`#study-${id}`} className="edition-study" key={id}>
+      <div className="fm-strip">
+        <section className="fm-details" aria-labelledby="detail-heading">
+          <h2 id="detail-heading" className="edition-kicker">Handwork<br /> details</h2>
+          {DETAILS.map(([id, name]) => (
+            <figure key={id}>
+              <img src={`${import.meta.env.BASE_URL}assets/field-manual/${id}.webp`} width={420} height={422} loading="lazy" alt="" />
+              <figcaption>{name}</figcaption>
+            </figure>
+          ))}
+        </section>
+        <section id="shell-editions" className="fm-archive-strip" aria-labelledby="shelf-title">
+          <h2 id="shelf-title" className="edition-kicker">In the<br /> archive</h2>
+          {([{ id:'veil',label:'Veil' },{ id:'offset',label:'Offset' }] as const).map(({id,label}) => (
+            <a href={`#study-${id}`} className="fm-study" key={id}>
               <img src={editionImage(id)} width={460} height={401} loading="lazy" alt="" />
-              <span><strong>{label}</strong> <span className="edition-study-state">/ future study</span></span>
+              <span><strong>{label} /</strong><span>Future study</span></span>
             </a>
           ))}
-        </div>
-      </section>
+        </section>
+      </div>
       <section className="edition-story" aria-labelledby="story-title">
         <p className="edition-eyebrow">From Abdul’s workbench</p>
         <h2 id="story-title">Make it about something.</h2>

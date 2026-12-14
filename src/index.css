@@ -151,3 +151,74 @@ input[type="range"].studio-slider::-moz-range-thumb {
   .edition-study-state { display: block; }
   .edition-story ol { grid-template-columns: 1fr; gap: 12px; }
 }
+
+/* Field Manual: ruled studio grid and the Trace customer path. */
+:root { --fm-paper: #f4efe9; --fm-ink: #1a1816; --fm-rule: #81766b; --fm-muted: #49413a; }
+.edition-background,.edition-topbar { background: var(--fm-paper); color: var(--fm-ink); }
+.fm-hero { display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1.41fr) minmax(0,.76fr); border-bottom:1px solid var(--fm-rule); margin-top:36px; padding-bottom:35px; min-height:clamp(525px,48.5vw,714px); }
+.fm-copy { z-index:1; align-self:center; padding-block:22px; }
+.fm-copy .edition-eyebrow span { text-transform:none; letter-spacing:0; font-size:.83em; font-weight:400; white-space:nowrap; }
+.fm-copy h1 { font:700 clamp(43px,5.9vw,88px)/.98 var(--font-sans); letter-spacing:-.065em; margin:clamp(28px,3vw,45px) -22px 30px 0; }
+.fm-intro { max-width:32ch; font-size:clamp(1rem,1.63vw,1.48rem); line-height:1.35; }
+.fm-primary.edition-primary { margin-top:clamp(23px,3.5vw,52px); border-radius:0; justify-content:space-between; text-align:left; min-height:58px; width:min(100%, 380px); font-size:clamp(1rem,1.92vw,1.75rem); padding-inline:24px; }
+.fm-terms { white-space:normal; font-size:clamp(.82rem,1.31vw,1.13rem); color:var(--fm-muted); }
+.fm-figure { position:relative; display:grid; align-items:end; min-width:0; padding:10px 24px 22px 0; }
+.fm-render { position:relative; align-self:stretch; min-height:310px; }
+.fm-render img { width:100%;height:100%; object-fit:contain; position:absolute; inset:0; mix-blend-mode:multiply; filter:brightness(1.08); }
+.fm-figure figcaption,.fm-screen-label { font:500 clamp(.69rem,1.03vw,1rem)/1.4 var(--font-mono); text-transform:uppercase; letter-spacing:.05em; }
+.fm-figure figcaption { text-align:right; padding-right:8px; }
+.fm-screen-label { position:absolute; top:24%; left:12%; border-bottom:1px solid var(--fm-rule); padding-bottom:5px; }
+.fm-process { align-self:stretch; display:grid; grid-template-rows:repeat(3,1fr); border-left:1px solid var(--fm-rule); margin-left:7px; padding-left:clamp(18px,2.4vw,37px); }
+.fm-process li { padding:clamp(13px,1.8vw,25px) 0; }
+.fm-process li + li { border-top:1px solid var(--fm-rule); }
+.fm-step-code { font:600 clamp(.85rem,1.38vw,1.2rem)/1.2 var(--font-mono); letter-spacing:.09em; }
+.fm-process h2 { margin:7px 0 9px; font:700 clamp(1.19rem,2.35vw,2.15rem)/1.05 var(--font-sans); letter-spacing:-.038em; }
+.fm-process p { color:var(--fm-muted); font:400 clamp(.79rem,1.27vw,1.13rem)/1.4 var(--font-mono); }
+.fm-strip { display:grid; gap:clamp(18px,2.3vw,35px); grid-template-columns:46% minmax(0,1fr); padding:clamp(20px,2.5vw,36px) 0; }
+.fm-details,.fm-archive-strip { display:grid; align-items:start; gap:clamp(8px,1.1vw,16px); }
+.fm-details { grid-template-columns:auto repeat(3,minmax(0,1fr)); border-right:1px solid var(--fm-rule); padding-right:clamp(12px,2.2vw,32px); }
+.fm-archive-strip { grid-template-columns:auto repeat(2,minmax(0,1fr)); scroll-margin-top:20px; }
+.fm-strip .edition-kicker { margin:6px 3px 0 0; font-size:clamp(.72rem,1.22vw,1.17rem); }
+.fm-details img { width:100%; height:auto; aspect-ratio:.9; object-fit:cover; }
+.fm-details figcaption { margin-top:6px;font:400 .7rem/1.4 var(--font-mono);color:var(--fm-muted); }
+.fm-study { display:grid; align-items:center; grid-template-columns:minmax(0,1.25fr) 1fr; gap:10px; min-width:0; font-size:clamp(.8rem,1.24vw,1.12rem); }
+.fm-study + .fm-study { border-left:1px solid #b3a99f; padding-left:clamp(8px,1vw,14px); }
+.fm-study img { width:100%; height:auto; object-fit:contain; aspect-ratio:.9; mix-blend-mode:multiply; filter:brightness(1.06); background:#f8f1e9; }
+.fm-study span span { display:block; color:var(--fm-muted); }
+.fm-study:hover strong { text-decoration:underline; }
+.fm-studio :is(.rounded-2xl,.rounded-xl) { border-radius:4px; }
+.fm-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-block:1px solid var(--fm-rule); }
+.fm-steps button { text-align:left; padding:11px 12px; min-height:58px; font-weight:600; cursor:pointer; }
+.fm-steps button + button { border-left:1px solid #b3a99f; }
+.fm-steps button[aria-current=step] { background:#e9e0d7; box-shadow:inset 0 -3px #c64b0d; }
+.fm-steps small { display:block;font-family:var(--font-mono);color:#99420d;font-size:.72rem; }
+.fm-studio-title { font-family:var(--font-sans);letter-spacing:-.055em;line-height:1.05; }
+.fm-studio summary { cursor:pointer;min-height:44px;padding-block:12px;font:600 .84rem/1.4 var(--font-mono); }
+.fm-studio :is(button,a,summary,input,textarea):focus-visible { outline:2px solid #9a380b;outline-offset:3px; }
+.fm-studio .fm-next { border-radius:0; min-height:44px; }
+@media(max-width:900px) {
+  .fm-hero { grid-template-columns:minmax(0,.93fr) minmax(0,1.07fr); }
+  .fm-process { grid-column:1/-1;grid-template-rows:none;grid-template-columns:repeat(3,minmax(0,1fr));border:0;border-top:1px solid var(--fm-rule);padding:0;margin:18px 0 0; }
+  .fm-process li { padding:16px 12px; }
+  .fm-process li + li { border-top:0;border-left:1px solid var(--fm-rule); }
+  .fm-strip { grid-template-columns:1fr; }
+  .fm-details,.fm-archive-strip { padding:0;border:0; }
+}
+@media(max-width:570px) {
+  .fm-hero { grid-template-columns:1fr; margin-top:15px; padding-bottom:14px; }
+  .fm-copy{ padding-block:15px 0; }
+  .fm-copy h1 { margin:18px 0 15px; max-width:13ch; }
+  .fm-figure { padding:0 4px 8px; }
+  .fm-render { min-height:0; aspect-ratio:1.11; }
+  .fm-screen-label { display:none; }
+  .fm-process { grid-template-columns:1fr;margin-top:6px; }
+  .fm-process li { padding:12px 0; }
+  .fm-process li + li { border-left:0;border-top:1px solid var(--fm-rule); }
+  .fm-process h2 { display:inline;margin-left:8px; }
+  .fm-process p { margin-top:5px; }
+  .fm-details { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .fm-archive-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .fm-strip .edition-kicker { grid-column:1/-1; }
+  .fm-strip .edition-kicker br { display:none; }
+  .fm-steps button { font-size:.8rem;padding-inline:7px; }
+}
