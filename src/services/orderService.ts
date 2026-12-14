@@ -49,111 +49,37 @@ export async function submitKeychainOrder(input: OrderInput): Promise<ConfirmedO
   if (cleanCity.length < 2) throw new Error('Please enter your city.');
   if (cleanPostal.length < 3) throw new Error('Please enter your postal / ZIP code.');
 
-  let orderCode = `SPX-${Math.random().toString(16).slice(2, 8).toUpperCase()}`;
-  let persistedToCloud = false;
+  if (!supabase || import.meta.env.VITE_ENABLE_LIVE_ORDERS !== 'true') {
+    throw new Error('Physical orders aren’t open yet.');
+  }
 
-  if (supabase) {
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      const legacyFinish =
-        cleanEnclosure.finish === 'terracotta' || cleanEnclosure.finish === 'cobalt'
-          ? 'matte-black'
-          : cleanEnclosure.finish;
-
-      const basePayload = {
-        charm_label: cleanLabel,
-        animation: input.animation,
-        bitmap_rle: input.bitmapRle,
-        enclosure_finish: cleanEnclosure.finish,
-        enclosure_spec: cleanEnclosure,
-        use_case: cleanUseCase,
-        quantity,
-        total_cents: totalCents,
-        payment_method: input.paymentMethod,
-        customer_name: cleanName,
-        customer_email: cleanEmail,
-        phone: cleanPhone,
-        shipping_address: cleanAddress,
-        shipping_city: cleanCity,
-        shipping_postal: cleanPostal,
-      };
-
-      if (user) {
-        let { data, error } = await supabase
-          .from('orders')
-          .insert({ user_id: user.id, ...basePayload })
-          .select('order_code')
-          .single<{ order_code: string }>();
-
-        // Graceful fallback if migration 004/005 isn't applied yet
-        if (error) {
-          const retry = await supabase
-            .from('orders')
-            .insert({
-              user_id: user.id,
-              charm_label: cleanLabel,
-              animation: input.animation,
-              bitmap_rle: input.bitmapRle,
-              enclosure_finish: legacyFinish,
-              quantity,
-              total_cents: totalCents,
-              payment_method: input.paymentMethod,
-              customer_name: cleanName,
-              customer_email: cleanEmail,
-              phone: cleanPhone,
-              shipping_address: cleanAddress,
-              shipping_city: cleanCity,
-              shipping_postal: cleanPostal,
-            })
-            .select('order_code')
-            .single<{ order_code: string }>();
-          data = retry.data;
-          error = retry.error;
-        }
-
-        if (!error && data?.order_code) {
-          orderCode = data.order_code;
-          persistedToCloud = true;
-        }
-      } else {
-        // Guests insert with user_id: null and never query back from orders table
-        let { error } = await supabase.from('orders').insert({
-          user_id: null,
-          order_code: orderCode,
-          ...basePayload,
-        });
-
-        if (error) {
-          const retry = await supabase.from('orders').insert({
-            user_id: null,
-            order_code: orderCode,
-            charm_label: cleanLabel,
-            animation: input.animation,
-            bitmap_rle: input.bitmapRle,
-            enclosure_finish: legacyFinish,
-            quantity,
-            total_cents: totalCents,
-            payment_method: input.paymentMethod,
-            customer_name: cleanName,
-            customer_email: cleanEmail,
-            phone: cleanPhone,
-            shipping_address: cleanAddress,
-            shipping_city: cleanCity,
-            shipping_postal: cleanPostal,
-          });
-          error = retry.error;
-        }
-
-        if (!error) {
-          persistedToCloud = true;
-        }
-      }
-    } catch {
-      // Fall back gracefully to local order receipt if Supabase is unreachable
-    }
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  // A missing session is normal for guests; other auth errors are not.
+  if (authError && authError.name !== 'AuthSessionMissingError') {
+    throw new Error('Could not verify your session. No order confirmation was issued.');
+  }
+  const orderCode = `SPX-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+  const { error } = await supabase.from('orders').insert({
+    user_id: user?.id ?? null,
+    order_code: orderCode,
+    charm_label: cleanLabel,
+    animation: input.animation,
+    bitmap_rle: input.bitmapRle,
+    enclosure_finish: cleanEnclosure.finish,
+    enclosure_spec: cleanEnclosure,
+    use_case: cleanUseCase,
+    quantity,
+    total_cents: totalCents,
+    payment_method: input.paymentMethod,
+    customer_name: cleanName,
+    customer_email: cleanEmail,
+    phone: cleanPhone,
+    shipping_address: cleanAddress,
+    shipping_city: cleanCity,
+    shipping_postal: cleanPostal,
+  });
+  if (error) {
+    throw new Error('We could not confirm your order. Check order history or contact the studio before trying again.');
   }
 
   // Only store non-sensitive summary fields in localStorage (no street address, phone, or email)
@@ -172,14 +98,13 @@ export async function submitKeychainOrder(input: OrderInput): Promise<ConfirmedO
     customerName: cleanName,
     city: cleanCity,
     postalCode: cleanPostal,
-    status: 'Confirmed — Queued for Pre-Flash & CNC Shell Assembly',
-    persistedToCloud,
+    status: 'Order received by the studio. Fulfillment has not been confirmed.',
+    persistedToCloud: true,
   };
 
   try {
-    const existingRaw = localStorage.getItem(ORDERS_STORAGE_KEY);
-    const existing = existingRaw ? (JSON.parse(existingRaw) as ConfirmedOrder[]) : [];
-    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify([confirmed, ...existing].slice(0, 5)));
+    const minimal = { ...confirmed, customerName: '', city: '', postalCode: '' };
+    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify([minimal, ...loadRecentLocalOrders()].slice(0, 5)));
   } catch {
     // ignore storage limits
   }
@@ -255,7 +180,10 @@ export function loadRecentLocalOrders(): ConfirmedOrder[] {
     const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? (parsed as ConfirmedOrder[]).filter((order) => order?.persistedToCloud === true)
+          .map((order) => ({ ...order, customerName: '', city: '', postalCode: '' }))
+      : [];
   } catch {
     return [];
   }

@@ -55,10 +55,11 @@ export function formatArduinoHeader(
     lines.push(`  ${slice.join(', ')}`);
   }
 
-  const safeIdent =
+  const labelIdent =
     (label.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_') || 'SUPA_PIXEL')
       .replace(/^_+|_+$/g, '')
-      .slice(0, 24) || 'SUPA_PIXEL';
+      .slice(0, 24) || 'ART';
+  const safeIdent = `SUPA_PIXEL_${labelIdent}`;
 
   return `// Supa Pixel — 128x64 Monochrome OLED Frame
 // Animation Mode: ${animation === 'drift' ? '1 (Drift & Sparkle)' : '2 (Bounce & Wave)'}

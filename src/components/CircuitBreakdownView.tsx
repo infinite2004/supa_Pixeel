@@ -103,7 +103,7 @@ const PART_SPECS: Record<CircuitPartId, PartSpec> = {
     spec: '5V VBUS -> 4.2V LiPo Charge (150 mA) -> 3.3V ME6211',
     pins: 'VBUS 5V -> TP4054 -> VBAT 3.7V -> 3.3V Logic Rail',
     description:
-      'Manages safe LiPo charging over any USB-C cable while regulating clean 3.3V logic power and exposing USB D+/D- for browser flashing.',
+      'Concept for LiPo charging, power regulation, and USB data. Electrical and charger compatibility have not been verified.',
   },
   chassis: {
     id: 'chassis',

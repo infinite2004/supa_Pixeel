@@ -192,7 +192,10 @@ export function encodeCharmPayload(
   }
   const b64 = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const animCode = animation === 'drift' ? '1' : '2';
-  const safeLabel = encodeURIComponent(label.trim().slice(0, 28) || 'Custom Charm');
+  // Periods are field separators; encodeURIComponent alone leaves them untouched.
+  // A UTF-8 round trip also replaces unpaired UTF-16 surrogates from a cut label.
+  const labelText = new TextDecoder().decode(new TextEncoder().encode(label.trim().slice(0, 28)));
+  const safeLabel = encodeURIComponent(labelText || 'Custom Charm').replace(/[.!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 
   if (!enclosure) {
     return `${animCode}.${safeLabel}.${b64}`;
@@ -223,42 +226,41 @@ export function decodeCharmPayload(
   payload: string
 ): { buffer: Uint8Array; animation: AnimationMode; label: string; enclosure: EnclosureDesign } | null {
   try {
-    const parts = payload.split('.');
-    if (parts.length < 3) return null;
+    if (payload.length > 4096) return null;
+    const first = payload.indexOf('.');
+    const last = payload.lastIndexOf('.');
+    if (first !== 1 || last <= first) return null;
 
-    const animCode = parts[0];
+    const animCode = payload.slice(0, first);
+    if (animCode !== '1' && animCode !== '2') return null;
     const animation: AnimationMode = animCode === '2' ? 'bounce' : 'drift';
-    const label = decodeURIComponent(parts[1]) || 'Shared Charm';
-    const tail = parts.slice(2).join('.');
-    const [b64Raw, encB64Raw] = tail.split('~');
+    // Taking the last separator recovers legacy links that contained literal dots.
+    const label = decodeURIComponent(payload.slice(first + 1, last)).slice(0, 28) || 'Shared Charm';
+    const sections = payload.slice(last + 1).split('~');
+    if (sections.length > 2 || sections.some((section) => !/^[A-Za-z0-9_-]+$/.test(section))) return null;
+    const [b64Raw, encB64Raw] = sections;
 
     const b64 = b64Raw.replace(/-/g, '+').replace(/_/g, '/');
     const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
-
     const binary = atob(padded);
-    const rle = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      rle[i] = binary.charCodeAt(i);
-    }
 
     const byteLen = (OLED_WIDTH * OLED_HEIGHT) / 8;
     const packed = new Uint8Array(byteLen);
     let outIdx = 0;
     let inIdx = 0;
-    while (inIdx < rle.length && outIdx < byteLen) {
-      const header = rle[inIdx++];
-      if (header <= 127) {
-        const val = rle[inIdx++];
-        for (let c = 0; c < header && outIdx < byteLen; c++) {
-          packed[outIdx++] = val;
-        }
+    while (inIdx < binary.length) {
+      const header = binary.charCodeAt(inIdx++);
+      const literal = header > 127;
+      const count = literal ? header - 128 : header;
+      if (!count || outIdx + count > byteLen || inIdx + (literal ? count : 1) > binary.length) return null;
+      if (literal) {
+        for (let c = 0; c < count; c++) packed[outIdx++] = binary.charCodeAt(inIdx++);
       } else {
-        const count = header - 128;
-        for (let c = 0; c < count && outIdx < byteLen && inIdx < rle.length; c++) {
-          packed[outIdx++] = rle[inIdx++];
-        }
+        packed.fill(binary.charCodeAt(inIdx++), outIdx, outIdx + count);
+        outIdx += count;
       }
     }
+    if (outIdx !== byteLen) return null;
 
     const buffer = new Uint8Array(OLED_WIDTH * OLED_HEIGHT);
     for (let i = 0; i < byteLen; i++) {
@@ -280,18 +282,17 @@ export function decodeCharmPayload(
         }
         const encJson = new TextDecoder().decode(encBytes);
         const arr = JSON.parse(encJson) as unknown[];
-        if (Array.isArray(arr)) {
-          enclosure = sanitizeEnclosureDesign({
-            finish: arr[0] as EnclosureDesign['finish'],
-            silhouette: arr[1] as EnclosureDesign['silhouette'],
-            lanyardMount: arr[2] as EnclosureDesign['lanyardMount'],
-            buttonAccent: arr[3] as EnclosureDesign['buttonAccent'],
-            showScrews: Boolean(arr[4]),
-            engraving: typeof arr[5] === 'string' ? arr[5] : '',
-          });
-        }
+        if (!Array.isArray(arr) || arr.length !== 6) return null;
+        enclosure = sanitizeEnclosureDesign({
+          finish: arr[0] as EnclosureDesign['finish'],
+          silhouette: arr[1] as EnclosureDesign['silhouette'],
+          lanyardMount: arr[2] as EnclosureDesign['lanyardMount'],
+          buttonAccent: arr[3] as EnclosureDesign['buttonAccent'],
+          showScrews: Boolean(arr[4]),
+          engraving: typeof arr[5] === 'string' ? arr[5] : '',
+        });
       } catch {
-        enclosure = { ...DEFAULT_ENCLOSURE_DESIGN };
+        return null;
       }
     }
 

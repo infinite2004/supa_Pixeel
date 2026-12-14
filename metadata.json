@@ -1,6 +1,6 @@
 {
   "name": "Pixel Charm Studio",
-  "description": "Upload any image, preview it on a simulated 128x64 monochrome OLED keychain, tap to switch between two animations, test it in Live AR circuit view, and save a shareable PNG preview.",
+  "description": "Design and tune artwork for a simulated 128×64 OLED charm, preview shell and animation choices, and export a PNG. Physical orders are not open.",
   "requestFramePermissions": ["camera"],
   "majorCapabilities": []
 }

@@ -183,9 +183,7 @@ export const DeliveryCheckoutPanel: React.FC<DeliveryCheckoutPanelProps> = ({
         </div>
 
         <p className="text-xs text-zinc-500">
-          {confirmedOrder.persistedToCloud
-            ? 'Synced to your order ledger. Tracking details will arrive by email before dispatch.'
-            : 'Saved in your browser order history. Apply Supabase migrations 001–005 to persist orders in your database.'}
+          The studio received your request. Payment, dispatch and tracking are not confirmed here.
         </p>
 
         <button

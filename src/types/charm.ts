@@ -54,6 +54,7 @@ export interface StarterCharm {
 }
 
 export interface SavedCharm {
+  caption?: string;
   id: string;
   slug?: string;
   label: string;

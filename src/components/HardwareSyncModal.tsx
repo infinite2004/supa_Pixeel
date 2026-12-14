@@ -83,7 +83,7 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
       const port = await connectUsbSerialPort();
       setSerialPort(port);
       const sent = await sendPacketOverSerial(port, buffer, animation);
-      setStatusMessage(`USB-C connected · Flashed ${sent} bytes (1024B OLED frame + mode).`);
+      setStatusMessage(`USB-C connected · Sent ${sent} bytes. Check the physical display to confirm.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to open USB serial port.');
     }
@@ -107,7 +107,7 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
       );
       setBleConn(conn);
       const sent = await conn.sendFrame(buffer, animation);
-      setStatusMessage(`BLE connected to ${conn.deviceName} · Synced ${sent} bytes.`);
+      setStatusMessage(`BLE connected to ${conn.deviceName} · Sent ${sent} bytes. Check the physical display to confirm.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to connect BLE keychain.');
     }
@@ -118,10 +118,10 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
     try {
       if (serialPort) {
         const sent = await sendPacketOverSerial(serialPort, buffer, animation);
-        setStatusMessage(`Flashed ${sent} bytes over USB-C at 115200 baud.`);
+        setStatusMessage(`Sent ${sent} bytes over USB-C. Check the physical display to confirm.`);
       } else if (bleConn) {
         const sent = await bleConn.sendFrame(buffer, animation);
-        setStatusMessage(`Synced ${sent} bytes over BLE to ${bleConn.deviceName}.`);
+        setStatusMessage(`Sent ${sent} bytes over BLE to ${bleConn.deviceName}. Check the display to confirm.`);
       } else if (simLoopback) {
         setStatusMessage(
           `Loopback verified: 1,028-byte packet [0xAA 0x55 0x0${animation === 'drift' ? '1' : '2'} ... XOR] queued.`
@@ -205,7 +205,7 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
 
         <div className="p-6 space-y-5 overflow-y-auto">
           <p className="text-sm text-zinc-600">
-            Stream your 1,024-byte 1-bit OLED frame directly to a physical ESP32-C3 / RP2040 keychain over USB-C or BLE, or copy the C++ header and receiver sketch.
+            Requires compatible hardware with receiver firmware already installed. Transfer sends frame data only; it does not install firmware or verify what appears on the OLED. Use the code export to set up your receiver separately.
           </p>
 
           {/* Connection Controls */}
@@ -259,7 +259,7 @@ export const HardwareSyncModal: React.FC<HardwareSyncModalProps> = ({
                 onClick={handlePushFrame}
                 className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-medium transition-colors cursor-pointer"
               >
-                Flash 1024B Frame to Keychain
+                Send frame to receiver
               </button>
               {simLoopback && (
                 <button

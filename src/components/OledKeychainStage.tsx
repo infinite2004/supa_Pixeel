@@ -60,8 +60,9 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   // Live AR State
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const requestGeneration = useRef(0);
   const trackCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [cameraState, setCameraState] = useState<'idle' | 'active' | 'fallback'>('idle');
+  const [cameraState, setCameraState] = useState<'idle' | 'requesting' | 'active' | 'fallback'>('idle');
   const [showExposedPcb, setShowExposedPcb] = useState(true);
   const [autoTrackPalm, setAutoTrackPalm] = useState(true);
   const [gyroEnabled, setGyroEnabled] = useState(false);
@@ -88,6 +89,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
   }, [animation]);
 
   const stopCamera = () => {
+    requestGeneration.current++;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -97,9 +99,12 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
     }
   };
 
-  const startCamera = async (isCancelled?: () => boolean) => {
+  const startCamera = async () => {
+    const request = ++requestGeneration.current;
+    const isCancelled = () => request !== requestGeneration.current;
+    setCameraState('requesting');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (!isCancelled?.()) setCameraState('fallback');
+      if (!isCancelled()) setCameraState('fallback');
       return;
     }
     try {
@@ -107,7 +112,7 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
-      if (isCancelled?.()) {
+      if (isCancelled()) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -116,24 +121,15 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
       }
-      if (!isCancelled?.()) setCameraState('active');
+      if (!isCancelled()) setCameraState('active');
     } catch {
-      if (!isCancelled?.()) setCameraState('fallback');
+      if (!isCancelled()) setCameraState('fallback');
     }
   };
 
   useEffect(() => {
-    let cancelled = false;
-    if (stageMode === 'ar') {
-      startCamera(() => cancelled);
-    } else {
-      stopCamera();
-      setCameraState('idle');
-    }
-    return () => {
-      cancelled = true;
-      stopCamera();
-    };
+    setCameraState('idle');
+    return stopCamera;
   }, [stageMode]);
 
   // Lightweight YCbCr skin-region palm centroid tracker (zero external WASM/CDN dependencies)
@@ -454,18 +450,26 @@ export const OledKeychainStage: React.FC<OledKeychainStageProps> = ({
           <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => (cameraState === 'active' ? stopCamera() : startCamera())}
+              disabled={cameraState === 'requesting'}
+              onClick={() => {
+                if (cameraState === 'active') {
+                  stopCamera();
+                  setCameraState('idle');
+                } else {
+                  void startCamera();
+                }
+              }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 backdrop-blur-xs border border-white/15 text-xs text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               {cameraState === 'active' ? (
                 <>
                   <Camera className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Live Camera</span>
+                  <span>Turn camera off</span>
                 </>
               ) : (
                 <>
                   <CameraOff className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Simulated Palm</span>
+                  <span>{cameraState === 'requesting' ? 'Waiting for camera…' : cameraState === 'fallback' ? 'Camera unavailable · Retry' : 'Enable camera'}</span>
                 </>
               )}
             </button>
