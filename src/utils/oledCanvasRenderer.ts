@@ -187,6 +187,18 @@ export function renderOledMatrixFrame(
   ctx.fillStyle = monochrome ? '#191b15' : '#030508';
   ctx.fillRect(0, 0, canvasW, canvasH);
 
+  // Solid one-bit pixels prevent a checkerboard at non-integer phone scales.
+  // The actual pixel editor is where a grid is useful.
+  if (monochrome) {
+    ctx.fillStyle = '#e4e8d3';
+    for (let y = 0; y < OLED_HEIGHT; y += 1) {
+      for (let x = 0; x < OLED_WIDTH; x += 1) {
+        if (frame[y * OLED_WIDTH + x]) ctx.fillRect(x * pixelStep, y * pixelStep, pixelStep, pixelStep);
+      }
+    }
+    return;
+  }
+
   // Subtle unlit pixel matrix grid
   ctx.fillStyle = 'rgba(255, 255, 255, 0.024)';
   for (let y = 0; y < OLED_HEIGHT; y++) {
@@ -205,10 +217,10 @@ export function renderOledMatrixFrame(
   // Active glowing monochrome cyan OLED pixels
   ctx.save();
   if (glowBlur > 0) {
-    ctx.shadowColor = monochrome ? 'transparent' : 'rgba(103, 232, 249, 0.62)';
+    ctx.shadowColor = 'rgba(103, 232, 249, 0.62)';
     ctx.shadowBlur = glowBlur;
   }
-  ctx.fillStyle = monochrome ? '#e4e8d3' : '#9FF3FF';
+  ctx.fillStyle = '#9FF3FF';
   for (let y = 0; y < OLED_HEIGHT; y++) {
     for (let x = 0; x < OLED_WIDTH; x++) {
       if (frame[y * OLED_WIDTH + x]) {

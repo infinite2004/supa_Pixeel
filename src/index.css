@@ -313,3 +313,11 @@ input[type="range"].studio-slider::-moz-range-thumb {
 }
 .service-pixel-surface { width:100%; min-width:0; }
 .service-pixel-surface[hidden] { display:none !important; }
+@media(max-width:370px) {
+  .service-toolbar > .service-control, .service-toolbar > details > .service-control {
+    padding-inline:8px;
+    font-size:.8rem;
+    gap:6px;
+  }
+  .service-toolbar { gap:7px; }
+}
